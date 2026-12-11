@@ -291,6 +291,17 @@ export function setDefaultVolume(volume: number): number {
   return v
 }
 
+/**
+ * Multiplier applied to BH1750 lux readings before they pick a screen
+ * brightness. Compensates for an enclosure that shades the sensor: mp5's
+ * enclosure passes ~1 % of room light, so it uses ~100. No UI — set per unit
+ * in the `settings` table (key `light_sensor_gain`); defaults to 1.
+ */
+export function getLightSensorGain(): number {
+  const n = Number(getSetting('light_sensor_gain'))
+  return Number.isFinite(n) && n > 0 ? n : 1
+}
+
 // ---- Track metadata cache ----
 
 export interface TrackMeta {

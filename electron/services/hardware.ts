@@ -21,6 +21,7 @@ import * as readline from 'readline'
 
 import { AudioService } from './audio'
 import { AlarmService } from './alarm'
+import { getLightSensorGain } from './database'
 
 const ENCODER_SOCK   = '/tmp/kmp-encoder.sock'
 const BUTTONS_SOCK   = '/tmp/kmp-buttons.sock'
@@ -228,7 +229,8 @@ export class HardwareService {
   private applyBrightness(lux: number): void {
     if (!this.backlight) return
 
-    const targetPct = luxToBrightnessPct(lux)
+    // Read per sample (cheap) so a changed gain applies without a restart.
+    const targetPct = luxToBrightnessPct(lux * getLightSensorGain())
     if (Math.abs(targetPct - this.currentBrightnessPct) <= HYSTERESIS_PCT) return
 
     try {
