@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { spawn, ChildProcess } from 'child_process'
 import * as path from 'path'
 import * as fs from 'fs'
+import * as os from 'os'
 
 // Hardware driver directory on the Pi
 const HW_DIR = '/opt/kmp/hw'
@@ -450,7 +451,10 @@ export class AudioService extends EventEmitter {
       return
     }
 
+    // lgpio creates its .lgd-nfy* pipe in the cwd at import time; the app's own
+    // cwd (/opt/kmp/current) is root-owned, so run the daemon from a writable dir.
     const proc = spawn('python3', [scriptPath], {
+      cwd: os.tmpdir(),
       stdio: ['pipe', 'ignore', 'pipe'],
     })
     this.ampProc = proc
