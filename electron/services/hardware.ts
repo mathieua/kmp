@@ -15,6 +15,7 @@
 
 import { spawn, ChildProcess } from 'child_process'
 import * as fs from 'fs'
+import * as os from 'os'
 import * as net from 'net'
 import * as readline from 'readline'
 
@@ -195,7 +196,10 @@ export class HardwareService {
       return
     }
 
+    // lgpio/smbus helpers may write files in the cwd; the app's cwd
+    // (/opt/kmp/current) is root-owned, so run them from a writable dir.
     const proc = spawn('python3', [scriptPath], {
+      cwd: os.tmpdir(),
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     this.lightProc = proc
@@ -248,6 +252,7 @@ export class HardwareService {
     }
 
     const proc = spawn('python3', [scriptPath], {
+      cwd: os.tmpdir(),  // see spawnLightSensor: lgpio needs a writable cwd
       stdio: ['pipe', 'ignore', 'pipe'],
     })
     this.ledProc = proc
