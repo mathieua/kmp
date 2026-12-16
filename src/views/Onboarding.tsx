@@ -31,9 +31,13 @@ export function Onboarding({ onDone, onCancel }: OnboardingProps) {
 
   // Live validation as they type, debounced lightly by just re-checking on
   // every change — validateHostname is cheap (no I/O, pure string checks).
+  // Trailing hyphens are dropped first: "leo-" is just "leo-mp5" half-typed,
+  // so flagging it mid-word made hyphens look forbidden. save() still sends
+  // the full name, so a name that really ends in a hyphen is caught there.
   useEffect(() => {
-    if (!name) { setError(null); return }
-    window.electronAPI.device.validateHostname(name).then(setError).catch(() => {})
+    const typedSoFar = name.replace(/-+$/, '')
+    if (!typedSoFar) { setError(null); return }
+    window.electronAPI.device.validateHostname(typedSoFar).then(setError).catch(() => {})
   }, [name])
 
   async function save() {
