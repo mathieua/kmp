@@ -65,10 +65,25 @@ ctl.!default {
 }
 EOF
 
+# WirePlumber starts a new output at 40 % (its default-sink-volume of 0.064
+# is linear; wpctl shows the cube root). That volume multiplies with the
+# per-stream volume the app sets, so it caps everything the app can reach:
+# about -24 dB at 40 %. Start the amp's output at full scale and leave the
+# app's own volume in charge. Only applies to an output WirePlumber hasn't
+# saved a volume for yet (~/.local/state/wireplumber/default-routes); on a
+# unit that already has one, run `wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0`.
+echo "→ Setting WirePlumber's default output volume to 100%"
+mkdir -p /etc/wireplumber/wireplumber.conf.d
+cat > /etc/wireplumber/wireplumber.conf.d/50-kmp-sink-volume.conf << 'EOF'
+wireplumber.settings = {
+  device.routes.default-sink-volume = 1.0
+}
+EOF
+
 echo ""
 echo "Done."
 echo ""
 echo "IMPORTANT: reboot for the config.txt changes to take effect. Then check"
 echo "the hifiberry sink is the default (marked *):"
 echo "  wpctl status"
-echo "  wpctl set-volume @DEFAULT_AUDIO_SINK@ 70%   # sanity check"
+echo "  wpctl get-volume @DEFAULT_AUDIO_SINK@   # should be 1.00"

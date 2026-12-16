@@ -240,10 +240,9 @@ export class AudioService extends EventEmitter {
 
     // By this point the PCM is open, so ffplay's PipeWire stream is
     // guaranteed to be registered — resolve its id and set its volume. This
-    // is the only mechanism that actually reaches the speaker (see
-    // setAlsaVolume below) — the sink's own volume, adjustable via
-    // @DEFAULT_AUDIO_SINK@, was confirmed on-device to have zero audible
-    // effect for this stream's routing.
+    // is the volume the app controls (see setAlsaVolume below). The sink's
+    // own volume applies on top of it and should stay at 100% (see
+    // waitForStreamId).
     // A new stream takes a moment to register. Without the PCM wait above
     // (warm switch) the lookup can run before it exists — and a missed lookup
     // leaves the stream at whatever volume WirePlumber restored (0%, since
@@ -494,14 +493,14 @@ export class AudioService extends EventEmitter {
   private hasWpctl = fs.existsSync('/usr/bin/wpctl')
 
   /**
-   * Finds ffplay's own PipeWire stream id via pw-dump. Confirmed on-device
-   * that adjusting @DEFAULT_AUDIO_SINK@ (the output device's volume) has
-   * ZERO audible effect here — ffplay's SDL audio backend connects through
-   * the pipewire-pulse compatibility bridge (auto-preferred over plain ALSA
-   * once pipewire-pulse is installed, which pipewire-alsa pulls in), and the
-   * volume that actually reaches the speaker is the per-stream volume, not
-   * the sink's. Each ffplay spawn gets a new, unpredictable stream id, so
-   * this must be re-resolved per track rather than cached across plays.
+   * Finds ffplay's own PipeWire stream id via pw-dump. The app sets volume
+   * on this per-stream node (ffplay's SDL backend connects through the
+   * pipewire-pulse bridge), not on @DEFAULT_AUDIO_SINK@. The two multiply:
+   * the sink volume DOES reach the speaker (confirmed on mp5, 2026-12-16;
+   * an earlier note here claimed otherwise) and caps the app's whole range,
+   * so hw/install-amp.sh starts the sink at 100%. Each ffplay spawn gets a
+   * new, unpredictable stream id, so this must be re-resolved per track
+   * rather than cached across plays.
    */
   private async waitForStreamId(proc: ChildProcess, seq: number): Promise<string | null> {
     if (!this.hasWpctl || !proc.pid) return null
