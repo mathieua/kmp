@@ -8,8 +8,10 @@ import { isHostnameOnboarded, setHostnameOnboarded } from './database'
 const execAsync = promisify(exec)
 
 // RFC 1123 hostname label rules: lowercase letters, digits, hyphens, 1-63
-// chars, can't start or end with a hyphen.
-const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
+// chars, can't start or end with a hyphen. Checked one rule at a time so
+// each failure gets its own message.
+const HOSTNAME_CHARS = /^[a-z0-9-]+$/
+const HOSTNAME_MAX_LENGTH = 63
 
 export type { BatteryStatus }
 
@@ -38,8 +40,14 @@ export class DeviceService {
   validateHostname(name: string): string | null {
     const trimmed = name.trim().toLowerCase()
     if (!trimmed) return 'Enter a name'
-    if (!HOSTNAME_PATTERN.test(trimmed)) {
+    if (!HOSTNAME_CHARS.test(trimmed)) {
       return 'Use only lowercase letters, numbers, and hyphens'
+    }
+    if (trimmed.startsWith('-') || trimmed.endsWith('-')) {
+      return "Can't start or end with a hyphen"
+    }
+    if (trimmed.length > HOSTNAME_MAX_LENGTH) {
+      return `Use ${HOSTNAME_MAX_LENGTH} characters or fewer`
     }
     if (trimmed === os.hostname().toLowerCase()) {
       return 'Choose a different name than the current one'
