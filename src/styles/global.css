@@ -270,11 +270,35 @@ button {
 }
 
 /* ── On-screen keyboard ───────────────────────────────────────────────────── */
+/* Accents of a held letter, above its key. The shade closes them on a tap elsewhere. */
 .kbd {
+  position: relative;
+  --accent-key: min(7vw, 11.67vh);
   display: flex;
   flex-direction: column;
   gap: min(0.5vw, 0.83vh);
   width: 100%;
+}
+
+.kbd__shade {
+  position: absolute;
+  inset: -1000px;
+  z-index: 1;
+}
+
+.kbd__accents {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  border-radius: var(--r-xs);
+  background: #312e81;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.kbd .kbd__accents .kbd__key {
+  flex: none;
+  width: var(--accent-key);
+  height: var(--accent-key);
 }
 
 .kbd__row {
@@ -296,6 +320,7 @@ button {
   font-weight: 600;
   cursor: pointer;
   transition: background 0.1s, transform 0.05s;
+  touch-action: none;
 }
 
 .kbd__key:active {

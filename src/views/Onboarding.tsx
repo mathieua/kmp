@@ -12,21 +12,15 @@ interface OnboardingProps {
   onCancel?: () => void
 }
 
-export function Onboarding({ onDone, onCancel }: OnboardingProps) {
+/** Typing, checking and saving the clock's new name. */
+export function useRename(onDone: () => void) {
   const [currentHostname, setCurrentHostname] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [dots, setDots] = useState('.')
 
   useEffect(() => {
     window.electronAPI.device.getHostname().then(setCurrentHostname).catch(() => {})
-  }, [])
-
-  useEffect(() => {
-    const id = setInterval(() =>
-      setDots(d => d.length >= 3 ? '.' : d + '.'), 700)
-    return () => clearInterval(id)
   }, [])
 
   // Live validation as they type, debounced lightly by just re-checking on
@@ -47,6 +41,19 @@ export function Onboarding({ onDone, onCancel }: OnboardingProps) {
       setSaving(false)
     }
   }
+
+  return { currentHostname, name, setName, error, saving, save }
+}
+
+export function Onboarding({ onDone, onCancel }: OnboardingProps) {
+  const { currentHostname, name, setName, error, saving, save } = useRename(onDone)
+  const [dots, setDots] = useState('.')
+
+  useEffect(() => {
+    const id = setInterval(() =>
+      setDots(d => d.length >= 3 ? '.' : d + '.'), 700)
+    return () => clearInterval(id)
+  }, [])
 
   if (saving) {
     return (

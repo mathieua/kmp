@@ -129,3 +129,25 @@ media/
   audiobooks/
   podcasts/
 ```
+
+## Themes
+
+Themes are chosen on the clock (Settings), in the parent portal (Clock page) or on the WiFi
+setup page. Sunset, Mint, Candy and Ocean recolour the original screens. Stade and Éclair
+(`themes/<id>/theme.json`: colours, fonts, texts) bring their own screens; the English texts are in `copyEn`. They greet the child by name,
+set on the clock (Settings), in the portal or on the setup page.
+Each of those has a component in `src/themes/` for its decorations; the Clock, Now Playing and
+Sleep layouts in `src/views/themed/` are shared. The spec and mockups are in `specs/kmp-themes/`.
+
+## Emulator (macOS)
+
+```bash
+npm install
+npm run emulator          # 800x480 device window + control panel
+npm run emulator:compare  # headless screenshots vs the mockups, in out/emulator/
+```
+
+Keys: `←` previous, `Space` play/pause, `→` next, `↑`/`↓` volume, `M` knob press (mute, or snooze while the alarm rings). The control panel
+sets the time, light level, idle timeout, theme and name. The portal is at
+http://localhost:3000/portal. To use your own music: `KMP_MEDIA_DIR=/path/to/folder npm run emulator`.
+Power off, restart, rename and WiFi changes are simulated. State is kept in `.emulator/`.

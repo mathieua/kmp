@@ -72,3 +72,17 @@ export interface UpdateStatus {
   available: { version: string; changelog: string; publishedAt: string | null } | null
   lastResult: { status: 'success' | 'failed' | 'rolled_back'; version: string; message: string; at: string } | null
 }
+
+export interface ThemeSettings {
+  /** null = never chosen on this clock */
+  theme: string | null
+  childName: string
+  /** 'HH:MM' */
+  dayAt: string
+  eveningAt: string
+}
+
+export interface ThemeStatus extends ThemeSettings {
+  mood: 'day' | 'evening'
+  available: { id: string; name: string; colors: string[] }[]
+}

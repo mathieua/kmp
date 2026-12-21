@@ -1,0 +1,296 @@
+/* The three themed screens. Everything is in real pixels on an 800x480 stage
+   (scaled as a whole on other panels), copied from specs/kmp-themes/design.
+   The base rules are the shared layout; [data-theme] blocks hold what a theme
+   changes. Colours come from theme.json through the variables in tokens.ts. */
+
+.ts-stage { position: absolute; inset: 0; overflow: hidden; background: #000; }
+/* The shared components size themselves from the viewport; here everything is
+   in stage pixels, and the stage does the scaling. */
+.ts-canvas {
+  --pad: 24px; --gap: 18px; --gap-sm: 10px; --gap-xs: 7px; --r-xs: 12px; --btn-sm: 48px; --btn-lg: 76px;
+  --fs-body: 16px; --fs-sm: 13px; --icon: 26px;
+}
+.ts-canvas { position: absolute; left: 50%; top: 50%; width: 800px; height: 480px; transform-origin: 0 0; }
+
+.ts {
+  position: absolute; inset: 0; overflow: hidden;
+  background: var(--ground); color: var(--ink); font-family: var(--body);
+  line-height: normal;
+}
+.ts * { box-sizing: content-box; }
+.ts button {
+  box-sizing: border-box; border: 0; margin: 0; background: none; color: inherit;
+  font: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer;
+}
+.ts-image { position: absolute; inset: 0; width: 800px; height: 480px; object-fit: cover; }
+.ts-sash { position: absolute; height: 80px; display: flex; flex-direction: column; gap: 10px; }
+.ts-ellipsis, .ts-strip-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Cross-fade between moods: the outgoing screen fades out on top. */
+.ts-leaving { position: absolute; inset: 0; pointer-events: none; animation: ts-leave 1.5s ease-in-out forwards; }
+@keyframes ts-leave { to { opacity: 0; } }
+
+/* ── Clock ─────────────────────────────────────────────────────────────── */
+.ts-head { position: absolute; left: 32px; right: 32px; top: 28px; display: flex; justify-content: space-between; align-items: center; }
+.ts-date { font-weight: 600; font-size: 28px; }
+.ts-alarm {
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px !important; border-radius: 999px;
+  background: var(--ink) !important; color: var(--ground) !important; font-weight: 700 !important; font-size: 17px !important;
+}
+.ts-center { position: absolute; left: 0; right: 0; top: 92px; display: flex; flex-direction: column; align-items: center; }
+.ts-time { font-family: var(--display); font-weight: 700; font-size: 200px; line-height: 1; cursor: pointer; }
+.ts-greeting { font-weight: 600; font-size: 24px; }
+/* Music, volume and settings. The bar lets taps between them through. */
+.ts-bar { position: absolute; left: 32px; right: 32px; bottom: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ts-strip { min-width: 0; max-width: 520px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px; background: var(--surface); }
+.ts .ts-strip-open { flex: 1; min-width: 0; padding: 0; display: flex; align-items: center; gap: 12px; }
+.ts-strip .ts-btn { width: 44px; height: 44px; }
+.ts-corner { display: flex; gap: 12px; flex-shrink: 0; }
+.ts-corner .ts-btn { width: 60px; height: 60px; }
+.ts-corner .ts-btn svg { width: 28px; height: 28px; }
+.ts-head-right { display: flex; align-items: center; gap: 12px; }
+/* Easier to hit than it looks. */
+.ts-alarm, .ts-np-volume { position: relative; }
+.ts-alarm::after, .ts-np-volume::after { content: ''; position: absolute; inset: -14px -10px; }
+.ts-cover.ts-strip-cover { display: none; }
+.ts-strip-text { flex: 1; min-width: 0; }
+.ts-strip-label { font-size: 13px; font-weight: 700; opacity: 0.85; }
+.ts-strip-line { font-size: 18px; font-weight: 600; }
+.ts-strip-elapsed { display: none; }
+
+[data-theme="stade"] .ts-head { left: 48px; }
+[data-theme="stade"] .ts-date { font-weight: 700; font-size: 26px; letter-spacing: 0.06em; }
+[data-theme="stade"] .ts-time { font-weight: 400; font-size: 232px; line-height: 0.9; letter-spacing: 0.02em; }
+[data-theme="stade"] .ts-greeting { margin-top: 8px; font-size: 22px; }
+[data-theme="stade"] .ts-bar { left: 48px; }
+[data-theme="stade"] .ts-strip { flex: 1; max-width: none; gap: 14px; padding: 12px 16px; }
+[data-theme="stade"] .ts-strip .ts-btn { width: 40px; height: 40px; margin: -2px -4px -2px 0; }
+[data-theme="stade"] .ts-corner .ts-btn { border-radius: 14px; background: var(--surface) !important; }
+[data-theme="stade"] .ts-strip-label { letter-spacing: 0.1em; }
+[data-theme="stade"] .ts-strip-elapsed { display: block; font-family: var(--display); font-size: 26px; }
+
+[data-theme="eclair"] .ts-date { font-size: 30px; }
+[data-theme="eclair"] .ts-alarm { padding: 8px 16px !important; font-weight: 600 !important; font-size: 19px !important; }
+[data-theme="eclair"][data-mood="day"] .ts-alarm { background: var(--accent) !important; color: #FFFFFF !important; border: 3px solid var(--outline) !important; }
+[data-theme="eclair"] .ts-center { top: 78px; }
+[data-theme="eclair"] .ts-time { letter-spacing: -0.02em; }
+[data-theme="eclair"] .ts-greeting { font-size: 28px; }
+[data-theme="eclair"][data-mood="evening"] .ts-center { top: 100px; }
+[data-theme="eclair"][data-mood="evening"] .ts-time { font-size: 184px; }
+[data-theme="eclair"][data-mood="evening"] .ts-greeting { font-size: 26px; }
+[data-theme="eclair"][data-mood="evening"] :is(.ts-date, .ts-greeting) { color: var(--surface); }
+[data-theme="eclair"] .ts-bar { bottom: 22px; }
+[data-theme="eclair"] .ts-strip { padding: 8px 16px 8px 8px; color: var(--outline); border: 3px solid var(--outline); border-radius: 18px; }
+[data-theme="eclair"] .ts-cover.ts-strip-cover { display: flex; width: 44px; height: 44px; border-radius: 10px; background: #FFE680; }
+[data-theme="eclair"] .ts-strip-label, [data-theme="eclair"] .ts-strip-sep { display: none; }
+[data-theme="eclair"] .ts-strip-title { display: block; overflow: hidden; text-overflow: ellipsis; }
+[data-theme="eclair"] .ts-strip-artist { display: block; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Album art ─────────────────────────────────────────────────────────── */
+.ts-cover { flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.ts-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ── Now Playing ───────────────────────────────────────────────────────── */
+.ts-np-body { box-sizing: border-box; position: absolute; inset: 0; padding: 28px 32px; }
+.ts-np-head { display: flex; align-items: center; justify-content: space-between; }
+.ts-np-label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 20px; }
+.ts-np-time { font-family: var(--display); font-weight: 700; font-size: 30px; cursor: pointer; }
+.ts-np-main { display: flex; gap: 28px; margin-top: 16px; align-items: center; }
+.ts-np-cover { width: 232px; height: 232px; border-radius: 16px; background: rgba(255,255,255,0.12); cursor: pointer; }
+.ts-np-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 40px; }
+/* Up to two lines; the padding keeps accents on capitals from being clipped. */
+.ts-np-title {
+  font-family: var(--display); font-weight: 700; font-size: 42px; line-height: 1.05;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  padding-top: 8px; margin-top: -8px;
+}
+.ts-np-artist { font-weight: 500; font-size: 22px; }
+.ts-np-progress { margin-top: 22px; }
+.ts-np-times { display: flex; justify-content: space-between; font-weight: 600; font-size: 18px; margin-top: 4px; }
+.ts-np-foot { position: absolute; left: 32px; right: 32px; bottom: 26px; display: flex; align-items: center; justify-content: space-between; }
+.ts-np-buttons { display: flex; gap: 16px; }
+.ts-btn {
+  width: 64px; height: 64px; padding: 0 !important; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.14) !important;
+}
+.ts-btn:active { transform: scale(0.94); }
+.ts-btn--main { background: var(--ink) !important; color: var(--ground) !important; }
+.ts .ts-np-volume { padding: 0; display: flex; align-items: center; gap: 12px; }
+.ts .ts-np-back { width: 52px; height: 52px; margin: -14px 0; }
+/* Drag areas are taller than what they show, for small fingers. */
+.ts-drag { position: relative; touch-action: none; cursor: pointer; }
+.ts-drag::after { content: ''; position: absolute; inset: -14px 0; }
+
+[data-theme="stade"] .ts-np-body { padding: 28px 32px 28px 48px; }
+[data-theme="stade"] .ts-np-head { justify-content: flex-start; gap: 16px; }
+[data-theme="stade"] .ts-np-label { display: block; background: var(--accent); color: #FFFFFF; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 14px; letter-spacing: 0.12em; }
+[data-theme="stade"] .ts-np-time { font-weight: 400; font-size: 32px; line-height: 1; }
+[data-theme="stade"] .ts-np-main { gap: 32px; margin-top: 22px; }
+[data-theme="stade"] .ts-np-cover { border: 3px solid var(--ink); }
+[data-theme="stade"] .ts-np-info { gap: 6px; padding-right: 24px; }
+[data-theme="stade"] .ts-np-title { font-weight: 400; font-size: 58px; line-height: 0.95; }
+[data-theme="stade"] .ts-np-artist { font-weight: 600; opacity: 0.9; }
+[data-theme="stade"] .ts-np-progress { margin-top: 24px; }
+[data-theme="stade"] .ts-np-times { font-family: var(--display); font-weight: 400; font-size: 22px; opacity: 0.9; margin-top: 0; }
+[data-theme="stade"] .ts-np-foot { left: 48px; }
+[data-theme="stade"] .ts-np-buttons { gap: 14px; }
+[data-theme="stade"] .ts-btn { width: 60px; height: 60px; }
+
+[data-theme="eclair"] .ts-np-cover { background: var(--surface); color: var(--outline); border: 4px solid var(--outline); border-radius: 28px; box-shadow: 6px 6px 0 var(--outline); }
+[data-theme="eclair"] .ts-np-title { font-size: 44px; }
+[data-theme="eclair"] .ts-btn { background: var(--surface) !important; color: var(--outline); border: 4px solid var(--outline); }
+[data-theme="eclair"] .ts-btn--main { background: var(--accent) !important; color: #FFFFFF !important; }
+[data-theme="eclair"].ts .ts-np-label { margin: 0 auto 0 14px; }
+[data-theme="eclair"].ts .ts-np-volume { gap: 10px; background: var(--surface); color: var(--outline); border: 4px solid var(--outline); border-radius: 999px; padding: 10px 18px; }
+
+/* ── Sleep ─────────────────────────────────────────────────────────────── */
+.ts-sleep { background: var(--sleep-ground); color: var(--sleep-ink); cursor: pointer; }
+.ts-sleep, .ts-dimmable { transition: color 1.5s linear, opacity 1.5s linear, fill 1.5s linear; }
+.ts-sleep .ts-center { top: 70px; }
+.ts-sleep-alarm { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 600; }
+.ts-sleep-hint { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 18px; font-weight: 500; color: var(--sleep-hint); }
+
+[data-theme="stade"].ts-sleep .ts-date { font-size: 24px; letter-spacing: 0.08em; }
+[data-theme="stade"].ts-sleep .ts-time { font-size: 220px; letter-spacing: 0; margin-top: 6px; }
+[data-theme="stade"] .ts-sleep-alarm { margin-top: 14px; }
+[data-theme="stade"] .ts-sleep-alarm-word { display: none; }
+[data-theme="stade"] .ts-sleep-hint { bottom: 30px; font-size: 15px; font-weight: 600; letter-spacing: 0.14em; opacity: 0.75; }
+
+[data-theme="eclair"].ts-sleep .ts-center { top: 70px; }
+[data-theme="eclair"].ts-sleep .ts-date { font-size: 28px; color: inherit; }
+[data-theme="eclair"].ts-sleep .ts-time { font-size: 190px; }
+
+/* ── Ringing alarm (no mockup: clock face + the theme's own button styles) ── */
+.ts-alarm--ringing svg { animation: ts-ring 0.9s ease-in-out infinite; transform-origin: 50% 10%; }
+@keyframes ts-ring { 0%, 60%, 100% { transform: none; } 15%, 45% { transform: rotate(18deg); } 30% { transform: rotate(-18deg); } }
+.ts-ring-actions { position: absolute; left: 32px; right: 32px; bottom: 28px; display: flex; gap: 16px; }
+.ts-ring-btn {
+  flex: 1; height: 88px; padding: 0 16px !important; border-radius: 18px; text-align: center !important;
+  font-weight: 700 !important; font-size: 28px !important; background: var(--surface) !important;
+}
+.ts-ring-btn:active { transform: scale(0.97); }
+.ts-ring-btn--main { background: var(--ink) !important; color: var(--ground) !important; }
+
+[data-theme="stade"] .ts-ring-actions { left: 48px; }
+[data-theme="stade"] .ts-ring-btn { font-family: var(--display) !important; font-weight: 400 !important; font-size: 40px !important; letter-spacing: 0.03em !important; }
+[data-theme="eclair"] .ts-ring-btn { color: var(--outline) !important; border: 4px solid var(--outline) !important; border-radius: 28px; box-shadow: 5px 5px 0 var(--outline); }
+[data-theme="eclair"] .ts-ring-btn--main { background: var(--accent) !important; color: #FFFFFF !important; }
+
+/* ── Volume and alarm setting (no mockups, built from the same parts) ──── */
+.ts-layer { position: absolute; inset: 0; }
+.ts-vol-label { position: absolute; left: 32px; top: 32px; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 26px; }
+.ts-vol-label svg { width: 32px; height: 32px; }
+.ts-vol-value { position: absolute; left: 0; right: 0; top: 76px; text-align: center; font-family: var(--display); font-weight: 700; font-size: 200px; line-height: 1; }
+.ts-vol-meter { position: absolute; left: 80px; right: 80px; bottom: 44px; }
+[data-theme="stade"] .ts-vol-label { left: 48px; letter-spacing: 0.06em; text-transform: uppercase; }
+[data-theme="stade"] .ts-vol-value { font-weight: 400; font-size: 232px; line-height: 0.95; }
+
+.ts-panel-head { position: absolute; left: 32px; right: 130px; top: 26px; display: flex; align-items: center; gap: 18px; }
+.ts-panel-title { font-family: var(--display); font-weight: 700; font-size: 36px; line-height: 1; }
+.ts-set { position: absolute; left: 32px; right: 32px; top: 122px; display: flex; align-items: center; }
+.ts-set-steps { display: flex; flex-direction: column; gap: 12px; }
+.ts .ts-step { width: 76px; height: 70px; padding: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--surface); }
+.ts-step:active, .ts-row:active { transform: scale(0.96); }
+.ts-set-time { flex: 1; text-align: center; font-family: var(--display); font-weight: 700; font-size: 146px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ts-off { opacity: 0.4; }
+.ts .ts-switch { width: 100px; height: 56px; margin-left: 28px; padding: 6px; border-radius: 999px; flex-shrink: 0; background: rgba(255,255,255,0.22); }
+.ts-switch-knob { display: block; width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; transition: transform 0.2s; }
+.ts .ts-switch[aria-checked="true"] { background: var(--accent); }
+.ts-switch[aria-checked="true"] .ts-switch-knob { transform: translateX(44px); }
+.ts-tabs { margin-left: auto; display: flex; gap: 10px; }
+.ts .ts-tab { height: 56px; padding: 0 20px; border-radius: 999px; background: var(--surface); font-weight: 700; font-size: 20px; }
+.ts-days { position: absolute; left: 32px; right: 32px; top: 302px; display: flex; gap: 10px; }
+.ts .ts-day { flex: 1; height: 56px; padding: 0; border-radius: 14px; background: var(--surface); font-weight: 700; font-size: 20px; text-align: center; }
+.ts :is(.ts-day, .ts-tab)[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.ts-day:active { transform: scale(0.94); }
+.ts .ts-row { box-sizing: border-box; width: 100%; min-height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 10px 18px; border-radius: 16px; background: var(--surface); font-weight: 600; font-size: 22px; }
+.ts-row svg { flex-shrink: 0; }
+.ts-row-text { flex: 1; min-width: 0; }
+.ts-row-sub { opacity: 0.75; font-weight: 500; }
+.ts .ts-set-sound { position: absolute; left: 32px; right: 32px; bottom: 28px; width: auto; min-height: 76px; }
+.ts-list { box-sizing: border-box; position: absolute; left: 32px; right: 32px; top: 108px; bottom: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 28px; }
+.ts-list-label { font-weight: 700; font-size: 17px; margin-top: 8px; }
+.ts .ts-row[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+
+[data-theme="stade"] :is(.ts-panel-head, .ts-set, .ts-days, .ts-list) { left: 48px; }
+[data-theme="stade"] .ts-set { top: 108px; }
+[data-theme="stade"] .ts-panel-title { font-weight: 400; font-size: 46px; letter-spacing: 0.03em; padding-top: 5px; }
+[data-theme="stade"] .ts-set-time { font-weight: 400; font-size: 208px; line-height: 0.85; padding-top: 14px; }
+[data-theme="stade"].ts .ts-set-sound { left: 48px; }
+[data-theme="stade"] .ts-list-label { letter-spacing: 0.1em; text-transform: uppercase; font-size: 15px; }
+
+[data-theme="eclair"].ts :is(.ts-day, .ts-tab) { border: 4px solid var(--outline); color: var(--outline); }
+[data-theme="eclair"].ts :is(.ts-day, .ts-tab)[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; }
+[data-theme="eclair"].ts :is(.ts-step, .ts-row) { border: 4px solid var(--outline); color: var(--outline); border-radius: 20px; }
+[data-theme="eclair"].ts .ts-row[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; }
+[data-theme="eclair"].ts .ts-switch { width: 108px; height: 64px; border: 4px solid var(--outline); background: var(--surface); }
+[data-theme="eclair"].ts .ts-switch[aria-checked="true"] { background: var(--accent); }
+[data-theme="eclair"] .ts-switch-knob { box-sizing: border-box; border: 4px solid var(--outline); }
+
+/* ── Library and settings ──────────────────────────────────────────────── */
+.ts { --slider: var(--ink); --slider-track: rgba(255,255,255,0.28); }
+.ts-panel-body { position: absolute; left: 32px; right: 32px; top: 104px; bottom: 0; display: flex; flex-direction: column; gap: 10px; }
+.ts-panel-body--footer { bottom: 102px; }
+.ts-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.ts-panel-body:not(.ts-panel-body--footer) > .ts-scroll:last-child { padding-bottom: 28px; }
+.ts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex-shrink: 0; }
+.ts-tabs--fill { flex: 1; margin: 0; }
+.ts .ts-tabs--fill .ts-tab { flex: 1 1 auto; padding: 0 12px; display: flex; align-items: center; justify-content: center; }
+.ts .ts-row--art { padding: 8px 18px 8px 8px; }
+.ts-row-title, .ts-row-sub { display: block; }
+.ts-row-title { line-height: 1.2; }
+.ts-row .ts-row-sub, .ts-card .ts-row-sub { font-size: 16px; }
+.ts-row--art .ts-row-title { font-size: 20px; }
+.ts-row-end { font-size: 17px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.ts .ts-row--center { justify-content: center; }
+.ts-thumb { width: 48px; height: 48px; border-radius: 10px; background: rgba(255,255,255,0.14); font-size: 22px; font-weight: 700; }
+.ts-thumb--round { border-radius: 50%; }
+.ts-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; font-size: 20px; font-weight: 500; }
+.ts-empty strong { font-size: 28px; font-weight: 700; }
+.ts-field { box-sizing: border-box; flex: 1; min-width: 0; height: 56px; flex-shrink: 0; padding: 0 20px; border-radius: 999px; background: var(--surface); display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 600; }
+.ts-panel-body > .ts-field { flex: none; }
+.ts .ts-field button { width: 48px; height: 48px; margin-right: -14px; display: flex; align-items: center; justify-content: center; }
+.ts-placeholder { opacity: 0.65; }
+.ts-card { box-sizing: border-box; flex-shrink: 0; padding: 14px 18px; border-radius: 16px; background: var(--surface); }
+.ts-card-title { font-size: 18px; font-weight: 700; }
+.ts-card-line { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.ts-card-line > [role="slider"] { margin: 0 14px; }
+.ts-card-value { min-width: 48px; text-align: right; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ts-grid .ts-card-value { text-align: left; }
+.ts .ts-card .ts-day { background: rgba(255,255,255,0.14); font-size: 18px; }
+.ts .ts-card .ts-day[aria-pressed="true"] { background: var(--ink); }
+.ts-battery { display: flex; align-items: center; gap: 16px; font-size: 24px; font-weight: 600; }
+.ts-battery-level { font-family: var(--display); font-size: 72px; font-weight: 700; line-height: 1; }
+.ts .kbd { flex-shrink: 0; padding-bottom: 20px; box-sizing: border-box; }
+.ts .kbd__key { background: var(--surface); font-weight: 600; font-size: 20px; text-align: center; }
+.ts .kbd__key--wide { font-size: 16px; }
+.ts .kbd__key--active { background: var(--ink); color: var(--ground); }
+.ts .kbd__key--done { background: var(--accent); color: #FFFFFF; }
+
+[data-theme="stade"] .ts-panel-body { left: 48px; }
+[data-theme="stade"] .ts-battery-level { font-weight: 400; font-size: 88px; }
+
+[data-theme="eclair"].ts { --slider: var(--accent); --slider-track: rgba(27,27,31,0.18); }
+[data-theme="eclair"].ts :is(.ts-card, .ts-field) { border: 4px solid var(--outline); color: var(--outline); border-radius: 20px; }
+[data-theme="eclair"].ts .ts-field { border-radius: 999px; }
+[data-theme="eclair"].ts .ts-thumb { background: #FFE680; }
+[data-theme="eclair"].ts .ts-row[aria-pressed="true"] .ts-thumb { color: var(--outline); }
+[data-theme="eclair"].ts .ts-card .ts-day:not([aria-pressed="true"]) { background: #FFFFFF; }
+[data-theme="eclair"].ts .ts-card .ts-day[aria-pressed="true"] { background: var(--accent); }
+[data-theme="eclair"].ts .kbd__key { color: var(--outline); border: 3px solid var(--outline); }
+[data-theme="eclair"].ts .kbd__key--active { background: var(--ink); color: var(--ground); }
+[data-theme="eclair"].ts .kbd__key--done { background: var(--accent); color: #FFFFFF; }
+.ts .kbd .kbd__key { height: 42px; white-space: nowrap; }
+.ts :is(.kbd__key--wide, .kbd__key--space) { max-width: none; }
+.ts-card-line--wrap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ts .ts-card .ts-theme { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ts-swatch { display: flex; width: 36px; height: 24px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 2px rgba(255,255,255,0.7); }
+.ts-swatch > span { flex: 1; }
+[data-theme="eclair"].ts .ts-swatch { box-shadow: 0 0 0 2px var(--outline); }
+.ts-panel-title.ts-ellipsis { padding-bottom: 8px; margin-bottom: -8px; }
+.ts-note { padding: 0 20px; font-size: 18px; font-weight: 500; }
+[data-theme="eclair"].ts .ts-card [role="slider"] > :last-child { background: var(--accent) !important; box-shadow: 0 0 0 4px var(--outline) !important; }
+.ts .kbd { --accent-key: 56px; }
+.ts .kbd .kbd__accents { background: var(--ground); box-shadow: 0 0 0 3px var(--ink); }
+.ts .kbd .kbd__accents .kbd__key { height: 56px; font-size: 26px; }
+[data-theme="eclair"].ts .kbd .kbd__accents { box-shadow: 0 0 0 4px var(--outline); }

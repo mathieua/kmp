@@ -22,6 +22,9 @@ export function PortalNav() {
         <NavLink to="/portal/sync" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.activeLink : {}) })}>
           Sync
         </NavLink>
+        <NavLink to="/portal/clock" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.activeLink : {}) })}>
+          Clock
+        </NavLink>
         <NavLink to="/portal/updates" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.activeLink : {}) })}>
           Updates {update?.available && <span style={styles.badge}>1</span>}
         </NavLink>

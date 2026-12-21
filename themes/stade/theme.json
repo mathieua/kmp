@@ -1,0 +1,24 @@
+{
+  "id": "stade",
+  "name": "Stade",
+  "fonts": { "display": "Bebas Neue", "body": "Inter" },
+  "copy": {
+    "greeting": "Bonne nuit, {name}",
+    "wakeUp": "Debout, {name} !",
+    "nowPlaying": "EN LECTURE",
+    "sleepHint": "TOUCHEZ POUR RÉVEILLER"
+  },
+  "copyEn": {
+    "greeting": "Good night, {name}",
+    "wakeUp": "Wake up, {name}!",
+    "nowPlaying": "NOW PLAYING",
+    "sleepHint": "TAP TO WAKE"
+  },
+  "moods": {
+    "day":     { "ground": "#1D4E9E", "ink": "#FFFFFF", "accent": "#DA291C", "surface": "#173E80" },
+    "evening": { "ground": "#12305F", "ink": "#EDE6D8", "accent": "#C3261B", "surface": "#1B3D73" }
+  },
+  "sleep": { "ground": "#050C1C", "inkMin": "#616779", "inkMax": "#CCDBFF", "decorOpacity": [0.2, 0.6] },
+  "decor": { "accentStyle": "sash" },
+  "images": { "clockBackground": null }
+}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Palette, Lang, Route, t, DAYS_EN, DAYS_FR, SONG_GRADIENTS } from '../App'
 import { Track } from '../types'
+import { useNow } from '../lib/clock'
 import { useAlarm } from '../hooks/useAlarm'
 import { useLibrary } from '../hooks/useAudio'
 import { CircleBtn, IconMusic, IconCheck, IconChevronRight } from '../components/Icons'
@@ -71,7 +72,11 @@ function Switch({ checked, onChange }: { checked: boolean; onChange: () => void 
 }
 
 export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
-  const { alarm, setAlarmTime } = useAlarm()
+  const { alarms, setAlarm } = useAlarm()
+  const today = useNow().getDay()
+  const [picked, setPicked] = useState<number | null>(null)
+  const tab = picked ?? (today === 0 || today === 6 ? 2 : 1)   // 1 = week, 2 = weekend
+  const alarm = alarms.find(a => a.id === tab)
   const { tracks } = useLibrary()
   const [sounds, setSounds] = useState<Track[]>([])
   const [picking, setPicking] = useState(false)
@@ -82,11 +87,10 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
   const [editHour, setEditHour] = useState(alarm ? parseInt(alarm.time.split(':')[0]) : 7)
   const [editMinute, setEditMinute] = useState(alarm ? parseInt(alarm.time.split(':')[1]) : 0)
   const [editing, setEditing] = useState(false)
-  const [activeDays, setActiveDays] = useState<string[]>(['Mon','Tue','Wed','Thu','Fri'])
 
   useEffect(() => { window.electronAPI.alarm.listSounds().then(setSounds).catch(() => {}) }, [])
   // Follow the stored alarm when it loads or changes elsewhere.
-  useEffect(() => { setEditSound(alarm?.sound_path ?? null) }, [alarm?.sound_path])
+  useEffect(() => { setEditSound(alarm?.sound_path ?? null) }, [alarm?.id, alarm?.sound_path])
   // Leaving the screen shouldn't leave a preview playing.
   useEffect(() => () => { if (previewing.current) window.electronAPI.audio.stop().catch(() => {}) }, [])
 
@@ -110,12 +114,19 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
 
   const save = () => {
     const time = `${String(editHour).padStart(2,'0')}:${String(editMinute).padStart(2,'0')}`
-    setAlarmTime(time, true, editSound)
+    setAlarm(tab, { time, enabled: true, sound_path: editSound })
     setEditing(false)
   }
 
-  const toggleEnabled = () => { if (alarm) setAlarmTime(alarm.time, !alarm.enabled, alarm.sound_path) }
-  const toggleDay = (d: string) => setActiveDays(prev => prev.includes(d) ? prev.filter(x => x !== d) : [...prev, d])
+  const toggleEnabled = () => { if (alarm) setAlarm(tab, { enabled: !alarm.enabled }) }
+  // Choosing a day also turns the alarm on; removing the last one turns it off.
+  const toggleDay = (d: number) => {
+    if (!alarm) return
+    const { enabled, days } = alarm
+    if (!days.includes(d)) setAlarm(tab, { days: [...days, d], enabled: true })
+    else if (days.length > 1) setAlarm(tab, { days: days.filter(x => x !== d) })
+    else setAlarm(tab, { enabled: !enabled })
+  }
 
   const soundName = (path: string | null) => {
     const found = path ? [...sounds, ...tracks].find(x => x.filepath === path) : undefined
@@ -138,7 +149,7 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
     const path = track?.filepath ?? null
     setEditSound(path)
     // Outside edit mode there's no Save button — apply straight away.
-    if (!editing && alarm) setAlarmTime(alarm.time, alarm.enabled, path)
+    if (!editing && alarm) setAlarm(tab, { sound_path: path })
     if (track) { window.electronAPI.audio.play(track).catch(() => {}); previewing.current = true }
     else stopPreview()
   }
@@ -243,6 +254,18 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
         </div>
       )}
 
+      {!editing && (
+        <div style={{ display: 'flex', gap: 'var(--gap-sm)', flexShrink: 0 }}>
+          {([[1, 'week'], [2, 'weekend']] as const).map(([id, key]) => (
+            <button key={id} aria-pressed={id === tab} onClick={() => setPicked(id)} style={{
+              flex: 1, padding: 'var(--gap-sm) 0', borderRadius: 'var(--r)', border: 'none', cursor: 'pointer',
+              fontFamily: 'inherit', fontWeight: 800, fontSize: 'var(--fs-body)',
+              background: id === tab ? '#fff' : 'rgba(255,255,255,0.22)', color: id === tab ? palette.accentPlay : '#fff',
+            }}>{t(lang, key)}</button>
+          ))}
+        </div>
+      )}
+
       {/* Alarm row (view mode) */}
       {!editing && alarm && (
         <div style={{ background: '#fff', borderRadius: 'var(--r-sm)', padding: 'var(--gap)', opacity: alarm.enabled ? 1 : 0.55, transition: 'opacity 0.2s ease', flexShrink: 0 }}>
@@ -252,7 +275,7 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-sm)' }}>
               <Switch checked={alarm.enabled} onChange={toggleEnabled} />
-              <button onClick={() => setAlarmTime(alarm.time, false, alarm.sound_path)} style={{
+              <button onClick={() => setAlarm(tab, { enabled: false })} style={{
                 background: '#fee2e2', border: 'none', color: '#dc2626', width: 'var(--btn-sm)', height: 'var(--btn-sm)',
                 borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
               }}>
@@ -265,9 +288,11 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
           </div>
           <div style={{ display: 'flex', gap: 'var(--gap-xs)' }}>
             {DAYS_EN.map((d, i) => {
-              const active = activeDays.includes(d)
+              const day = (i + 1) % 7   // the row starts on Monday, day 0 is Sunday
+              if ((day === 0 || day === 6) !== (tab === 2)) return null
+              const active = alarm.days.includes(day)
               return (
-                <button key={d} onClick={() => toggleDay(d)} style={{
+                <button key={d} onClick={() => toggleDay(day)} style={{
                   flex: 1, padding: 'var(--gap-xs) 0', borderRadius: 'var(--r-xs)', border: 'none',
                   fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit',
                   background: active ? '#3b82f6' : '#e5e7eb', color: active ? '#fff' : '#9ca3af',
@@ -277,19 +302,6 @@ export function Alarms({ palette, lang, onNavigate }: AlarmsProps) {
             })}
           </div>
           <div style={{ marginTop: 'var(--gap-sm)' }}>{soundRow}</div>
-        </div>
-      )}
-
-      {/* Empty state + add button */}
-      {!editing && !alarm && (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 'var(--gap)' }}>
-          <div style={{ background: 'rgba(255,255,255,0.18)', borderRadius: 'var(--r)', padding: 'var(--pad)', textAlign: 'center', color: 'rgba(255,255,255,0.95)' }}>
-            <div style={{ fontSize: 'var(--fs-h2)', fontWeight: 800, marginBottom: 'var(--gap-xs)' }}>{t(lang, 'noAlarms')}</div>
-            <div style={{ fontSize: 'var(--fs-body)', opacity: 0.9 }}>{t(lang, 'addFirst')}</div>
-          </div>
-          <CircleBtn bg="#facc15" color="#fff" onClick={openEdit}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 'var(--icon)', height: 'var(--icon)' }}><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-          </CircleBtn>
         </div>
       )}
     </div>

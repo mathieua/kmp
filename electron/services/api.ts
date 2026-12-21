@@ -9,6 +9,7 @@ import { spawn, exec, ChildProcess } from 'child_process'
 import { promisify } from 'util'
 import { WifiService, buildSetupPageHtml } from './wifi'
 import { UpdateService } from './updater'
+import { ThemeService } from './theme'
 import {
   initDatabase,
   getMediaItems,
@@ -154,6 +155,8 @@ export function createApiService(
   dataDir: string,
   wifiService?: WifiService,
   onWifiConnected?: () => void,
+  themeService?: ThemeService,
+  usbSync = true,
 ) {
   const thumbnailDir = path.join(mediaDir, '.thumbnails')
   fs.mkdirSync(thumbnailDir, { recursive: true })
@@ -188,7 +191,7 @@ export function createApiService(
   })
 
   // Start USB polling
-  usbPollInterval = setInterval(async () => {
+  if (usbSync) usbPollInterval = setInterval(async () => {
     try {
       const device = await detectUsbDevice()
       const mountPath = device?.mountPath ?? null
@@ -266,6 +269,27 @@ export function createApiService(
     const { category } = req.query as { category?: string }
     res.json(getArtists(category))
   })
+
+  // ---- Theme, child's name and day/evening schedule ----
+  // Used by the parent portal and the WiFi setup page. Applied live: the clock
+  // gets the change from ThemeService, open portals from this broadcast.
+
+  if (themeService) {
+    themeService.on('change', state => broadcast('theme_state', state))
+
+    app.get('/api/portal/theme', (_req: Request, res: Response) => {
+      res.json(themeService.getState())
+    })
+
+    // Body: any of { theme, childName, dayAt, eveningAt }
+    app.patch('/api/portal/theme', (req: Request, res: Response) => {
+      try {
+        res.json(themeService.update(req.body ?? {}))
+      } catch (err: unknown) {
+        res.status(400).json({ error: (err as Error).message })
+      }
+    })
+  }
 
   // ---- Playlist endpoints (the parent app creates/edits; the clock just browses) ----
 

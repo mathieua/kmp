@@ -1,23 +1,19 @@
-import { useState, useEffect } from 'react'
+import { nextAlarmLabel, useNow } from '../lib/clock'
 import { Lang, t } from '../App'
 import { Alarm, Track } from '../types'
 import { IconAlarm, IconMusic } from '../components/Icons'
 
 interface DimmedClockProps {
-  alarm: Alarm | null
+  alarms: Alarm[]
   isPlaying: boolean
   currentTrack: Track | null
   lang: Lang
   onWake: () => void
 }
 
-export function DimmedClock({ alarm, isPlaying, currentTrack, lang, onWake }: DimmedClockProps) {
-  const [now, setNow] = useState(new Date())
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(timer)
-  }, [])
+export function DimmedClock({ alarms, isPlaying, currentTrack, lang, onWake }: DimmedClockProps) {
+  const now = useNow()
+  const nextAlarm = nextAlarmLabel(alarms, now, lang)
 
   const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`
 
@@ -38,10 +34,10 @@ export function DimmedClock({ alarm, isPlaying, currentTrack, lang, onWake }: Di
       </div>
 
       <div style={{ display: 'flex', gap: 'var(--pad)', marginTop: 'var(--gap-xs)', fontSize: 'var(--fs-body)', fontWeight: 600, opacity: 0.7 }}>
-        {alarm?.enabled && (
+        {nextAlarm && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-xs)' }}>
             <IconAlarm size="var(--icon-sm)" stroke="rgba(255,255,255,0.5)" />
-            <span>{alarm.time}</span>
+            <span>{nextAlarm}</span>
           </div>
         )}
         {isPlaying && currentTrack && (

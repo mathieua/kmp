@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useNow } from '../lib/clock'
 import { Palette, Lang, Route, t, DATE_LABELS, SONG_GRADIENTS } from '../App'
 import { usePlayback } from '../hooks/useAudio'
 import { ScreenHeader } from '../components/ScreenHeader'
@@ -16,11 +16,7 @@ interface MusicPlayerProps {
 const ellipsis: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
 function DateTime({ lang }: { lang: Lang }) {
-  const [now, setNow] = useState(new Date())
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(id)
-  }, [])
+  const now = useNow()
   const labels = DATE_LABELS[lang] ?? DATE_LABELS.en
   return (
     <div style={{ textAlign: 'center', color: '#fff', lineHeight: 1.1 }}>

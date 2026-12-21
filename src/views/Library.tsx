@@ -1,41 +1,19 @@
-import { useState, useMemo, useEffect } from 'react'
 import { Palette, Lang, Route, t, SONG_GRADIENTS } from '../App'
 import { Track } from '../types'
-import { useLibrary, usePlayback, usePlaylists } from '../hooks/useAudio'
+import { useLibraryBrowser } from '../hooks/useLibraryBrowser'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
 import { OnScreenKeyboard } from '../components/OnScreenKeyboard'
 import {
   CircleBtn, IconList, IconMusic, IconPlay, IconPause, IconSearch, IconClose, IconChevronRight, Equalizer,
 } from '../components/Icons'
-import {
-  artworkUrl, formatTime, searchTracks, sortByTitle, groupTracks, firstArtwork, Group,
-} from '../lib/media'
+import { artworkUrl, formatTime, firstArtwork, Group } from '../lib/media'
 
 interface LibraryProps {
   palette: Palette
   lang: Lang
   onNavigate: (r: Route) => void
 }
-
-type Tab = 'songs' | 'artists' | 'albums' | 'search'
-
-// ── Playlists ──────────────────────────────────────────────────────────────
-// "All" is built in (every song, sorted by title). Other playlists are made in
-// the parent app and keep the order they were given. With only "All" it opens
-// right away; the playlist picker is always one tap away via the header button.
-interface PlaylistView {
-  id: string
-  name: string
-  coverIndex: number   // into SONG_GRADIENTS (resolved at render — App imports this file)
-  emoji: string
-  ordered: boolean     // keep the playlist's own order instead of sorting by title
-  songs: Track[]
-}
-
-// Remembered across visits so "back" from the player lands exactly where you were.
-interface Nav { playlist: string | null; tab: Tab; artist: string | null; album: string | null; query: string }
-let saved: Nav = { playlist: null, tab: 'songs', artist: null, album: null, query: '' }
 
 const glass: React.CSSProperties = {
   background: 'rgba(255,255,255,0.14)',
@@ -75,70 +53,12 @@ function ListRow({ onClick, active, children }: { onClick: () => void; active?: 
 const ellipsis: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
 export function Library({ palette, lang, onNavigate }: LibraryProps) {
-  const { tracks, isLoading } = useLibrary()
-  const player = usePlayback()
-  const dbPlaylists = usePlaylists()
-
-  const [playlistId, setPlaylistId] = useState(saved.playlist)
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [tab, setTab] = useState<Tab>(saved.tab)
-  const [artist, setArtist] = useState(saved.artist)
-  const [album, setAlbum] = useState(saved.album)
-  const [query, setQuery] = useState(saved.query)
-  const [kbOpen, setKbOpen] = useState(saved.tab === 'search' && !saved.query)
-
-  useEffect(() => { saved = { playlist: playlistId, tab, artist, album, query } },
-    [playlistId, tab, artist, album, query])
-
-  const views = useMemo<PlaylistView[]>(() => {
-    const byPath = new Map(tracks.map(tr => [tr.filepath, tr]))
-    return [
-      { id: 'all', name: t(lang, 'allPlaylist'), coverIndex: 2, emoji: '🎵', ordered: false, songs: sortByTitle(tracks) },
-      ...dbPlaylists.map((p, i) => ({
-        id: `p${p.id}`, name: p.name, coverIndex: 3 + i, emoji: '🎶', ordered: true,
-        // Songs whose files are gone are skipped.
-        songs: p.paths.map(path => byPath.get(path)).filter((tr): tr is Track => !!tr),
-      })),
-    ]
-  }, [tracks, dbPlaylists, lang])
-
-  // Only "All" -> open it right away; otherwise show the picker until one is chosen.
-  const chosen = views.find(v => v.id === playlistId) ?? (views.length === 1 ? views[0] : null)
-  const playlist = pickerOpen ? null : chosen
-
-  const songs = playlist?.songs ?? []
-  const artists = useMemo(() => groupTracks(songs, s => s.artist ?? ''), [songs])
-  const albums = useMemo(() => groupTracks(songs, s => s.album ?? ''), [songs])
-  const results = useMemo(() => searchTracks(songs, query), [songs, query])
-
-  const count = (n: number) => `${n} ${t(lang, n === 1 ? 'song' : 'songs')}`
-  const artistName = (name: string) => name || t(lang, 'unknownArtist')
-  const albumName = (name: string) => name || t(lang, 'singles')
-
-  const selectedGroup: Group | null =
-    artist !== null ? artists.find(g => g.name === artist) ?? null
-    : album !== null ? albums.find(g => g.name === album) ?? null
-    : null
-  const inDetail = selectedGroup !== null
-  const searching = tab === 'search' && kbOpen
-
-  const goTab = (next: Tab) => {
-    setTab(next)
-    setArtist(null)
-    setAlbum(null)
-    setKbOpen(next === 'search')
-  }
-
-  const back = () => {
-    if (inDetail) { setArtist(null); setAlbum(null) }
-    else if (views.length > 1) setPickerOpen(true)
-    else onNavigate('clock')
-  }
-
-  const play = (queue: Track[], track: Track) => {
-    player.playFrom(queue, track)
-    onNavigate('player')
-  }
+  const {
+    tracks, isLoading, player, views, chosen, playlist, songs, artists, albums, results,
+    count, artistName, albumName, selectedGroup, inDetail, searching, title, tabs,
+    tab, goTab, query, setQuery, kbOpen, setKbOpen, setArtist, setAlbum,
+    openPicker, closePicker, choosePlaylist, back, play,
+  } = useLibraryBrowser(lang, onNavigate)
 
   const trackRow = (track: Track, queue: Track[], i: number) => {
     const active = player.currentTrack?.id === track.id
@@ -209,13 +129,11 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
       <>
         <ScreenHeader title={t(lang, 'playlists')}
           // The picker is the top level, so Back always goes to the clock.
-          onBack={() => { setPickerOpen(false); onNavigate('clock') }}
+          onBack={closePicker}
           right={<HeaderActions onNavigate={onNavigate} />} />
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--gap-sm)' }}>
           {views.map(p => (
-            <ListRow key={p.id} active={chosen?.id === p.id} onClick={() => {
-              setPlaylistId(p.id); setPickerOpen(false); setTab('songs'); setArtist(null); setAlbum(null)
-            }}>
+            <ListRow key={p.id} active={chosen?.id === p.id} onClick={() => choosePlaylist(p.id)}>
               <div style={{
                 width: 'var(--thumb-lg)', height: 'var(--thumb-lg)', borderRadius: 'var(--r-sm)', background: SONG_GRADIENTS[p.coverIndex % SONG_GRADIENTS.length],
                 display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-h1)', flexShrink: 0,
@@ -252,10 +170,6 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
       : empty(t(lang, 'search'), t(lang, 'searchHint'))
   }
 
-  const title = selectedGroup
-    ? (artist !== null ? artistName(selectedGroup.name) : albumName(selectedGroup.name))
-    : playlist.id === 'all' ? t(lang, 'myMusic') : playlist.name
-
   const searchField = (
     <div style={{ display: 'flex', gap: 'var(--gap-sm)', alignItems: 'center', flexShrink: 0 }}>
       <div onClick={() => setKbOpen(true)} style={{
@@ -283,20 +197,13 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
     </div>
   )
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'songs', label: t(lang, 'yourSongs') },
-    { id: 'artists', label: t(lang, 'artists') },
-    { id: 'albums', label: t(lang, 'albums') },
-    { id: 'search', label: t(lang, 'search') },
-  ]
-
   return shell(
     <>
       {searching ? searchField : (
         <>
           <ScreenHeader title={title} onBack={back} right={
             <HeaderActions onNavigate={onNavigate}>
-              <CircleBtn onClick={() => setPickerOpen(true)}><IconList size="var(--icon)" /></CircleBtn>
+              <CircleBtn onClick={openPicker}><IconList size="var(--icon)" /></CircleBtn>
             </HeaderActions>
           } />
 

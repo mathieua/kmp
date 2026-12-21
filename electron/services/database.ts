@@ -4,9 +4,12 @@ import * as fs from 'fs'
 import * as os from 'os'
 
 export interface Alarm {
+  /** 1 = Monday to Friday, 2 = weekend. Both always exist. */
   id: number
   time: string
   enabled: boolean
+  /** Weekdays it rings on, 0 = Sunday. Never empty. */
+  days: number[]
   sound_path: string | null
   snooze_minutes: number
   auto_dismiss_minutes: number
@@ -239,18 +242,27 @@ export function updateImportJob(id: number, patch: Partial<Pick<ImportJob, 'stat
 
 // ---- Alarms ----
 
-export function getAlarm(): Alarm | undefined {
-  const row = db.prepare('SELECT * FROM alarms WHERE id = 1').get() as (Omit<Alarm, 'enabled'> & { enabled: number }) | undefined
-  if (!row) return undefined
-  return { ...row, enabled: row.enabled === 1 }
+const ALARM_DAYS: Record<number, number[]> = { 1: [1, 2, 3, 4, 5], 2: [0, 6] }
+
+export type AlarmPatch = Partial<Pick<Alarm, 'time' | 'enabled' | 'sound_path' | 'days'>>
+
+export function getAlarms(): Alarm[] {
+  const insert = db.prepare('INSERT OR IGNORE INTO alarms (id, time, enabled, days) VALUES (?, ?, 0, ?)')
+  insert.run(1, '07:00', ALARM_DAYS[1].join(''))
+  insert.run(2, '09:00', ALARM_DAYS[2].join(''))
+  const rows = db.prepare('SELECT * FROM alarms WHERE id IN (1, 2) ORDER BY id').all() as (Omit<Alarm, 'enabled' | 'days'> & { enabled: number; days: string })[]
+  return rows.map(row => ({ ...row, enabled: row.enabled === 1, days: [...row.days].map(Number) }))
 }
 
-export function upsertAlarm(time: string, enabled: boolean, soundPath?: string | null): Alarm {
-  db.prepare(`
-    INSERT INTO alarms (id, time, enabled, sound_path) VALUES (1, @time, @enabled, @sound_path)
-    ON CONFLICT(id) DO UPDATE SET time = @time, enabled = @enabled, sound_path = @sound_path
-  `).run({ time, enabled: enabled ? 1 : 0, sound_path: soundPath ?? null })
-  return getAlarm()!
+/** Changes only what the patch holds. Days outside this alarm's half of the week are dropped. */
+export function updateAlarm(id: number, patch: AlarmPatch): Alarm[] {
+  const current = getAlarms().find(a => a.id === id)
+  if (!current) throw new Error(`No alarm ${id}`)
+  const days = ALARM_DAYS[id].filter(d => patch.days?.includes(d))
+  const next = { ...current, ...patch, days: days.length > 0 ? days : current.days }
+  db.prepare('UPDATE alarms SET time = @time, enabled = @enabled, sound_path = @sound_path, days = @days WHERE id = @id')
+    .run({ id, time: next.time, enabled: next.enabled ? 1 : 0, sound_path: next.sound_path, days: next.days.join('') })
+  return getAlarms()
 }
 
 // ---- Device ----
@@ -300,6 +312,46 @@ export function setDefaultVolume(volume: number): number {
 export function getLightSensorGain(): number {
   const n = Number(getSetting('light_sensor_gain'))
   return Number.isFinite(n) && n > 0 ? n : 1
+}
+
+/** Seconds without input before the clock sleeps (0 = never), or null if never set. */
+export function getIdleSeconds(): number | null {
+  const raw = getSetting('idle_seconds')
+  const n = Number(raw)
+  return raw !== undefined && Number.isFinite(n) && n >= 0 ? n : null
+}
+
+export function setIdleSeconds(seconds: number): number {
+  const v = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0
+  setSetting('idle_seconds', String(v))
+  return v
+}
+
+export interface ThemeSettings {
+  /** Theme folder name or colour theme; null = never chosen on this unit. */
+  theme: string | null
+  childName: string
+  /** 'HH:MM' */
+  dayAt: string
+  eveningAt: string
+}
+
+export function getThemeSettings(): ThemeSettings {
+  return {
+    theme: getSetting('theme') || null,
+    childName: getSetting('child_name') ?? '',
+    dayAt: getSetting('day_at') ?? '07:00',
+    eveningAt: getSetting('evening_at') ?? '19:00',
+  }
+}
+
+export function saveThemeSettings(patch: Partial<ThemeSettings>): void {
+  db.transaction(() => {
+    if (patch.theme !== undefined) setSetting('theme', patch.theme ?? '')
+    if (patch.childName !== undefined) setSetting('child_name', patch.childName)
+    if (patch.dayAt !== undefined) setSetting('day_at', patch.dayAt)
+    if (patch.eveningAt !== undefined) setSetting('evening_at', patch.eveningAt)
+  })()
 }
 
 // ---- Track metadata cache ----
