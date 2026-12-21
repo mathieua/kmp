@@ -7,7 +7,7 @@ export const batteryColor = (b: { level: number; state: string }): string | unde
 
 // Wifi + battery indicators for the corner of a screen. The battery icon only
 // appears once the device reports a battery (see DeviceService.getBattery).
-export function StatusIcons() {
+export function StatusIcons({ style }: { style?: React.CSSProperties }) {
   const wifi = useWifiConnection()
   const battery = useBattery()
   const bars = wifi.signal >= 75 ? 4 : wifi.signal >= 50 ? 3 : wifi.signal >= 25 ? 2 : 1
@@ -15,7 +15,7 @@ export function StatusIcons() {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 'var(--gap-sm)', color: '#fff',
-      padding: 'var(--gap-xs) var(--gap-sm)', borderRadius: 999, background: 'rgba(255,255,255,0.18)',
+      padding: 'var(--gap-xs) var(--gap-sm)', borderRadius: 999, background: 'rgba(255,255,255,0.18)', ...style,
     }}>
       {wifi.connected
         ? <IconWifi size="var(--icon)" bars={bars} />

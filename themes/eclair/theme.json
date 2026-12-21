@@ -1,0 +1,28 @@
+{
+  "id": "eclair",
+  "name": "Éclair",
+  "fonts": { "display": "Fredoka", "body": "Fredoka" },
+  "copy": {
+    "greeting": "Bonne nuit, {name} !",
+    "greetingEvening": "Fais de beaux rêves, {name}",
+    "wakeUp": "Debout, {name} !",
+    "nowPlaying": "En écoute",
+    "sleepHint": "Touche l'écran pour réveiller"
+  },
+  "copyEn": {
+    "greeting": "Good night, {name}!",
+    "greetingEvening": "Sweet dreams, {name}",
+    "wakeUp": "Wake up, {name}!",
+    "nowPlaying": "Now playing",
+    "sleepHint": "Tap the screen to wake"
+  },
+  "moods": {
+    "day":     { "ground": "#FFD21F", "ink": "#1B1B1F", "accent": "#C8161D", "surface": "#FFFFFF",
+                 "decor": { "bolt": "#E3262B", "hillBack": "#7CC85A", "hillFront": "#4FA845" } },
+    "evening": { "ground": "#14163A", "ink": "#FFD21F", "accent": "#C8161D", "surface": "#FFF3B0",
+                 "decor": { "hillBack": "#1F3A3A", "hillFront": "#16302C", "stars": true, "moon": true } }
+  },
+  "sleep": { "ground": "#0C0D22", "inkMin": "#6E5A0A", "inkMax": "#FFD21F", "hint": "#9AA0C8", "decorOpacity": [0.1, 0.7] },
+  "decor": { "outline": "#1B1B1F" },
+  "images": { "clockBackground": null }
+}

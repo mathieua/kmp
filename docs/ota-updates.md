@@ -11,6 +11,7 @@ scope. Releases are verified by SHA-256 only (no signing yet).
 /opt/kmp/releases/<version>/  unpacked releases, root-owned (last 3 kept + previous)
 /opt/kmp/current -> releases/<version>   flipped atomically (rename(2))
 /opt/kmp/hw      -> current/hw           so kmp-buttons/kmp-encoder paths are unchanged
+/opt/kmp/themes  -> current/themes       theme files ship with each release
 /opt/kmp/data/                portal.db, update-status.json, backups/
 /opt/kmp/media/
 ```

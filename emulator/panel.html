@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KMP control panel</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px; background: #202227; color: #e8e8ea; font: 13px system-ui, sans-serif; user-select: none; }
+  section { background: #2a2d34; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #9aa0ac; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  .row:first-of-type { margin-top: 0; }
+  button { background: #3a3e48; color: inherit; border: 0; border-radius: 7px; padding: 7px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #474c58; }
+  button.on { background: #e8e8ea; color: #202227; }
+  input[type=text], input[type=time], input[type=number] { background: #1a1c20; color: inherit; border: 1px solid #454a55; border-radius: 7px; padding: 6px 8px; font: inherit; }
+  input[type=range] { flex: 1; min-width: 0; }
+  output { font-variant-numeric: tabular-nums; }
+  .big { font-size: 26px; font-weight: 700; }
+  .muted { color: #9aa0ac; }
+  kbd { background: #1a1c20; border-radius: 4px; padding: 1px 5px; font: 11px ui-monospace, monospace; }
+  .led { width: 12px; height: 12px; border-radius: 50%; background: #444; display: inline-block; }
+  .led.on { background: #ff5a3c; box-shadow: 0 0 8px #ff5a3c; }
+</style>
+</head>
+<body>
+<section>
+  <h2>Buttons and knob</h2>
+  <div class="row">
+    <button data-key="ArrowLeft">⏮ <kbd>←</kbd></button>
+    <button data-key=" ">⏯ <kbd>Space</kbd></button>
+    <button data-key="ArrowRight">⏭ <kbd>→</kbd></button>
+  </div>
+  <div class="row">
+    <button data-key="ArrowDown">Vol − <kbd>↓</kbd></button>
+    <button data-key="ArrowUp">Vol + <kbd>↑</kbd></button>
+    <button data-key="m">Mute <kbd>M</kbd></button>
+  </div>
+</section>
+<section>
+  <h2>Clock</h2>
+  <div class="row"><output id="now" class="big"></output> <span id="mood" class="muted"></span></div>
+  <div class="row"><input type="time" id="time" step="1" value="07:42:00"><button id="set-time">Set</button><button id="real">Real time</button></div>
+  <div class="row">
+    <button data-time="18:59:50">18:59:50</button><button data-time="06:59:50">06:59:50</button>
+    <button id="before-alarm">Next alarm − 10 s</button><button id="next-day">+1 day</button>
+  </div>
+  <div class="row"><span class="muted">Speed</span>
+    <button data-rate="0">Stop</button><button data-rate="1">1×</button><button data-rate="60">60×</button><button data-rate="600">600×</button></div>
+  <div class="row"><label><input type="checkbox" id="offline"> RTC only (no network)</label></div>
+</section>
+<section>
+  <h2>Light sensor</h2>
+  <div class="row"><input type="range" id="lux" min="0" max="500"><output id="lux-out"></output></div>
+  <div class="row muted">Backlight <output id="backlight"></output> · Sleep content <output id="dim"></output></div>
+</section>
+<section>
+  <h2>Sleep</h2>
+  <div class="row"><button id="sleep">Sleep now</button>
+    <span class="muted">after</span><input type="number" id="idle" min="0" style="width:64px"><span class="muted">s idle (0 = never)</span></div>
+</section>
+<section>
+  <h2>Device</h2>
+  <div class="row" id="themes"></div>
+  <div class="row"><span class="muted">Name</span><input type="text" id="name" maxlength="24"></div>
+  <div class="row"><span class="muted">Day</span><input type="time" id="day-at"><span class="muted">Evening</span><input type="time" id="evening-at"></div>
+  <div class="row muted">Alarm LED <span class="led" id="led"></span></div>
+  <div class="row muted">Parent portal: http://localhost:3000/portal<br>Setup page: http://localhost:3000/setup</div>
+</section>
+<audio id="audio"></audio>
+<script>
+const $ = id => document.getElementById(id)
+const emu = window.emulator
+let state = null
+
+// ── Audio output (the speaker) ──
+const audio = $('audio')
+let audioId = 0
+emu.onAudio(c => {
+  if (c.cmd === 'load') {
+    audioId = c.id
+    audio.src = 'file://' + c.path.split('/').map(encodeURIComponent).join('/')
+    audio.loop = c.loop
+    audio.volume = c.volume / 100
+    audio.currentTime = c.startAt
+    audio.play().catch(() => {})
+  } else if (c.cmd === 'pause') audio.pause()
+  else if (c.cmd === 'resume') audio.play().catch(() => {})
+  else if (c.cmd === 'stop') { audioId = 0; audio.pause() }
+  else if (c.cmd === 'volume') audio.volume = c.volume / 100
+})
+audio.addEventListener('ended', () => emu.audioEvent({ type: 'ended', id: audioId }))
+audio.addEventListener('error', () => { if (audioId) emu.audioEvent({ type: 'error', id: audioId }) })
+audio.addEventListener('loadedmetadata', () => {
+  if (Number.isFinite(audio.duration)) emu.audioEvent({ type: 'duration', id: audioId, seconds: audio.duration })
+})
+
+// ── Inputs ──
+for (const b of document.querySelectorAll('[data-key]')) b.onclick = () => { emu.key(b.dataset.key, false); b.blur() }
+for (const b of document.querySelectorAll('[data-time]')) b.onclick = () => emu.do('time', b.dataset.time)
+for (const b of document.querySelectorAll('[data-rate]')) b.onclick = () => emu.do('rate', Number(b.dataset.rate))
+$('set-time').onclick = () => { if ($('time').value) emu.do('time', $('time').value) }
+$('real').onclick = () => emu.do('resetClock')
+$('before-alarm').onclick = () => emu.do('beforeAlarm')
+$('next-day').onclick = () => emu.do('nextDay')
+$('offline').onchange = e => emu.do('offline', e.target.checked)
+$('lux').oninput = e => emu.do('lux', Number(e.target.value))
+$('sleep').onclick = () => emu.do('sleep')
+$('idle').onchange = e => emu.do('idle', Number(e.target.value))
+$('name').onchange = e => emu.do('theme', { childName: e.target.value })
+$('day-at').onchange = e => { if (e.target.value) emu.do('theme', { dayAt: e.target.value }) }
+$('evening-at').onchange = e => { if (e.target.value) emu.do('theme', { eveningAt: e.target.value }) }
+
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.target.matches('input:not([type=range]):not([type=checkbox])')) return
+  if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'm', 'M'].includes(e.key)) {
+    e.preventDefault()
+    emu.key(e.key, e.repeat)
+  }
+})
+
+// ── State ──
+const setValue = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v }
+emu.onState(s => {
+  state = s
+  for (const b of document.querySelectorAll('[data-rate]')) b.classList.toggle('on', Number(b.dataset.rate) === s.clock.rate)
+  setValue('lux', s.lux); $('lux-out').value = s.lux + ' lux'
+  $('backlight').value = s.backlight + ' %'; $('dim').value = Math.round(s.dim * 100) + ' %'
+  $('led').classList.toggle('on', s.led)
+  $('offline').checked = s.offline
+  setValue('idle', s.idleSeconds ?? 30)
+  setValue('name', s.theme.childName); setValue('day-at', s.theme.dayAt); setValue('evening-at', s.theme.eveningAt)
+  $('mood').textContent = s.theme.mood
+  $('themes').replaceChildren(...s.theme.available.map(t => {
+    const b = document.createElement('button')
+    b.textContent = t.name
+    b.classList.toggle('on', s.theme.theme === t.id)
+    b.onclick = () => emu.do('theme', { theme: t.id })
+    return b
+  }))
+})
+setInterval(() => {
+  if (!state) return
+  const { base, virtual, rate } = state.clock
+  $('now').value = new Date(virtual + (Date.now() - base) * rate).toLocaleTimeString('fr-FR')
+}, 200)
+emu.ready()
+</script>
+</body>
+</html>

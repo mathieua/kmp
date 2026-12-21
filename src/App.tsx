@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Clock } from './views/Clock'
 import { Alarms } from './views/Alarms'
 import { Library } from './views/Library'
@@ -12,6 +12,18 @@ import { Onboarding } from './views/Onboarding'
 import { PowerOverlay, PowerOverlayState, PowerAction } from './components/PowerOverlay'
 import { useAlarm } from './hooks/useAlarm'
 import { usePlayback } from './hooks/useAudio'
+import { useTheme } from './hooks/useTheme'
+import { ThemedStage } from './views/themed/Stage'
+import { ThemedClock } from './views/themed/ThemedClock'
+import { ThemedAlarms } from './views/themed/ThemedAlarms'
+import { ThemedLibrary } from './views/themed/ThemedLibrary'
+import { ThemedBattery, ThemedName, ThemedRename, ThemedSettings, ThemedWifi } from './views/themed/ThemedSettings'
+import { ThemedVolume } from './views/themed/ThemedVolume'
+import { ThemedAlarm } from './views/themed/ThemedAlarm'
+import { ThemedNowPlaying } from './views/themed/ThemedNowPlaying'
+import { ThemedSleep } from './views/themed/ThemedSleep'
+import { LangContext } from './themes/lang'
+import { moodVars } from './themes/tokens'
 import './styles/global.css'
 import './types'
 
@@ -43,7 +55,7 @@ export const PALETTES = {
   },
 }
 export type PaletteName = keyof typeof PALETTES
-export type Palette = typeof PALETTES[PaletteName]
+export type Palette = { clock: string; alarms: string; music: string; accentPlay: string }
 
 export const SONG_GRADIENTS = [
   'linear-gradient(135deg, #fbbf24, #fb923c)',
@@ -62,11 +74,11 @@ export const STRINGS = {
     alarms: 'Alarms', music: 'Music Player', playlists: 'Playlists',
     settings: 'Settings', nextAlarm: 'Next Alarm', setAlarm: 'Set Alarm',
     tapAdd: 'Tap to add', nowPlaying: 'Now Playing', tapBrowse: 'Tap to browse',
-    save: 'Save', cancel: 'Cancel', noAlarms: 'No alarms yet',
-    addFirst: 'Tap the + button to add your first alarm',
+    save: 'Save', cancel: 'Cancel', week: 'Week', weekend: 'Weekend',
     songs: 'songs', language: 'Language', theme: 'Theme', autoDim: 'Auto dim',
     seconds: 's', never: 'Never', tapToWake: 'Tap anywhere to wake',
     myMusic: 'My Music', allTracks: 'Your tracks',
+    childName: 'Child\'s name',
     device: 'Device', renameDevice: 'Rename this clock',
     song: 'song', artists: 'Artists', albums: 'Albums', search: 'Search', allPlaylist: 'All',
     unknownArtist: 'Unknown artist', singles: 'Singles',
@@ -96,11 +108,11 @@ export const STRINGS = {
     alarms: 'Alarmes', music: 'Lecteur', playlists: 'Playlists',
     settings: 'Réglages', nextAlarm: 'Prochaine alarme', setAlarm: 'Régler une alarme',
     tapAdd: 'Touchez pour ajouter', nowPlaying: 'En lecture', tapBrowse: 'Touchez pour parcourir',
-    save: 'Enregistrer', cancel: 'Annuler', noAlarms: 'Aucune alarme',
-    addFirst: 'Touchez le bouton + pour ajouter une alarme',
+    save: 'Enregistrer', cancel: 'Annuler', week: 'Semaine', weekend: 'Week-end',
     songs: 'titres', language: 'Langue', theme: 'Thème', autoDim: 'Mise en veille',
     seconds: 's', never: 'Jamais', tapToWake: 'Touchez pour réveiller',
     myMusic: 'Ma Musique', allTracks: 'Vos pistes',
+    childName: 'Prénom de l\'enfant',
     device: 'Appareil', renameDevice: 'Renommer cette horloge',
     song: 'titre', artists: 'Artistes', albums: 'Albums', search: 'Rechercher', allPlaylist: 'Tout',
     unknownArtist: 'Artiste inconnu', singles: 'Titres seuls',
@@ -153,6 +165,7 @@ export type DayCode = typeof DAYS_EN[number]
 // ── Settings ───────────────────────────────────────────────────────────────
 export interface AppSettings {
   lang: Lang
+  /** Where the colours were kept before the device stored its theme; handed over once. */
   theme: PaletteName
   dimSeconds: number
 }
@@ -167,16 +180,16 @@ const loadSettings = (): AppSettings => {
 const saveSettings = (s: AppSettings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s))
 
 // ── Stage ──────────────────────────────────────────────────────────────────
-function Stage({ children }: { children: React.ReactNode }) {
+function Stage({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
+    <div style={{ ...style, position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
       {children}
     </div>
   )
 }
 
 // ── Routes ─────────────────────────────────────────────────────────────────
-export type Route = 'clock' | 'alarms' | 'library' | 'player' | 'settings' | 'wifi' | 'battery'
+export type Route = 'clock' | 'alarms' | 'library' | 'player' | 'settings' | 'wifi' | 'battery' | 'name'
 
 // ── App ────────────────────────────────────────────────────────────────────
 function App() {
@@ -189,18 +202,57 @@ function App() {
   const [hasUsbDevice, setHasUsbDevice] = useState(false)
   // Settings is reachable from every screen, so "back" returns to wherever it was opened from.
   const [returnRoute, setReturnRoute] = useState<Route>('clock')
+  // Counts physical button presses: each one restarts the idle timer.
+  const [buttonPresses, setButtonPresses] = useState(0)
+  // Full-screen volume (themed units): 0 = closed, else counts what keeps it open.
+  const [volumeUse, setVolumeUse] = useState(0)
+  const showVolume = useCallback(() => setVolumeUse(n => n + 1), [])
   const dimTimerRef = useRef<NodeJS.Timeout | null>(null)
   const [power, setPower] = useState<PowerOverlayState | null>(null)
 
-  const { alarm, isFiring, snooze, dismiss } = useAlarm()
+  const { alarms, ringing, snooze, dismiss } = useAlarm()
+  const isFiring = ringing !== null
   const { isPlaying, currentTrack, togglePlayPause } = usePlayback()
 
-  const palette = PALETTES[settings.theme] ?? PALETTES.Sunset
+  // Stade, Éclair… bring their own screens; the colour themes (PALETTES) recolour the original ones.
+  const themeState = useTheme()
   const lang = settings.lang
+  const active = themeState?.active ?? null
+  const theme = useMemo(
+    () => (active && lang === 'en' && active.copyEn ? { ...active, copy: active.copyEn } : active),
+    [active, lang])
+  const themed = theme !== null
+  const mood = themeState?.mood ?? 'day'
+
+  const palette = PALETTES[themeState?.theme as PaletteName] ?? PALETTES[settings.theme] ?? PALETTES.Sunset
+  const pickTheme = useCallback((id: string) => { window.electronAPI.theme.set(id).catch(console.error) }, [])
+  const themePicker = { chosen: themeState?.theme ?? settings.theme, themes: themeState?.available ?? [], onPick: pickTheme }
+
+  // Never chosen on this unit: keep the colours it already had.
+  const neverChosen = themeState !== null && themeState.theme === null
+  useEffect(() => {
+    if (neverChosen) {
+      const legacyTheme = settings.theme in PALETTES ? settings.theme : 'Sunset'
+      window.electronAPI.theme.initialize(legacyTheme).catch(console.error)
+    }
+  }, [neverChosen])   // eslint-disable-line react-hooks/exhaustive-deps
+
 
   const updateSettings = useCallback((s: AppSettings) => {
     setSettingsState(s)
     saveSettings(s)
+    void window.electronAPI.settings.setIdleSeconds(s.dimSeconds)
+  }, [])
+
+  // The idle timeout lives with the device's other settings. It used to be
+  // kept only in localStorage, so hand that value over the first time.
+  useEffect(() => {
+    const apply = (dimSeconds: number) => setSettingsState(s => ({ ...s, dimSeconds }))
+    window.electronAPI.settings.getIdleSeconds().then(stored => {
+      if (stored !== null) apply(stored)
+      else void window.electronAPI.settings.setIdleSeconds(loadSettings().dimSeconds)
+    }).catch(() => {})
+    return window.electronAPI.settings.onIdleSeconds(apply)
   }, [])
 
   // WiFi AP mode
@@ -246,6 +298,7 @@ function App() {
   // Auto-dim idle timer
   useEffect(() => {
     const { dimSeconds } = settings
+    if (isFiring) { setDimmed(false); return }   // never asleep while ringing
     if (!dimSeconds) return
 
     const reset = () => {
@@ -260,7 +313,7 @@ function App() {
       if (dimTimerRef.current) clearTimeout(dimTimerRef.current)
       events.forEach(e => window.removeEventListener(e, reset))
     }
-  }, [settings.dimSeconds, dimmed, route])
+  }, [settings.dimSeconds, dimmed, route, isFiring, buttonPresses])
 
   // Skip+previous hold on the device, and shutdowns/restarts started from
   // either place (the main process announces them before going down).
@@ -277,13 +330,40 @@ function App() {
     call().catch(() => setPower(null))
   }, [])
 
-  const wake = useCallback(() => setDimmed(false), [])
+  const wake = useCallback(() => {
+    setDimmed(false)
+    if (themed) setRoute('clock')
+  }, [themed])
+
+  // The press itself was already handled by the main process; here it only
+  // wakes the screen.
+  useEffect(() => {
+    const offButton = window.electronAPI.display.onButton(() => {
+      setButtonPresses(n => n + 1)
+      if (themed && dimmed) wake()
+    })
+    // The knob changes the volume without waking the screen.
+    const offKnob = window.electronAPI.display.onKnob(() => {
+      setButtonPresses(n => n + 1)
+      if (themed && !dimmed && !isFiring) showVolume()
+    })
+    const offSleep = window.electronAPI.display.onSleep(() => setDimmed(true))
+    return () => { offButton(); offKnob(); offSleep() }
+  }, [themed, dimmed, isFiring, wake, showVolume])
+
+  useEffect(() => { if (dimmed || isFiring) setVolumeUse(0) }, [dimmed, isFiring])
+
+  // Only the themes that greet the child have this page.
+  useEffect(() => { if (route === 'name' && themeState && !themed) setRoute('settings') }, [route, themeState, themed])
 
   const navigate = useCallback((r: Route) => {
-    if (r === 'settings') setReturnRoute(cur => (route === 'settings' || route === 'wifi' || route === 'battery' ? cur : route))
+    if (r === 'settings') setReturnRoute(cur => (route === 'settings' || route === 'wifi' || route === 'battery' || route === 'name' ? cur : route))
     setRoute(r)
     setDimmed(false)
   }, [route])
+
+  // Wait for the theme so the first paint isn't the wrong look.
+  if (!themeState) return <Stage>{null}</Stage>
 
   if (wifiApMode) {
     return <Stage><WifiSetup /></Stage>
@@ -291,6 +371,19 @@ function App() {
 
   if (onboarded === false) {
     return <Stage><Onboarding onDone={() => setOnboarded(true)} /></Stage>
+  }
+
+  const themeStyle = theme
+    ? { ...moodVars(theme, mood), '--overlay': theme.sleep.ground, fontFamily: 'var(--body)' } as React.CSSProperties
+    : undefined
+
+  if (renameRequested && theme) {
+    const close = () => setRenameRequested(false)
+    return (
+      <Stage style={themeStyle}>
+        <ThemedPart lang={lang}><ThemedRename theme={theme} mood={mood} onDone={close} onBack={close} /></ThemedPart>
+      </Stage>
+    )
   }
 
   if (renameRequested) {
@@ -305,22 +398,44 @@ function App() {
   }
 
   return (
-    <Stage>
+    <Stage style={themeStyle}>
       {dimmed ? (
-        <DimmedClock
-          alarm={alarm}
-          isPlaying={isPlaying}
-          currentTrack={currentTrack}
-          lang={lang}
-          onWake={wake}
-        />
+        theme ? (
+          <ThemedPart lang={lang}><ThemedSleep theme={theme} mood={mood} alarms={alarms} onWake={wake} /></ThemedPart>
+        ) : (
+          <DimmedClock
+            alarms={alarms}
+            isPlaying={isPlaying}
+            currentTrack={currentTrack}
+            lang={lang}
+            onWake={wake}
+          />
+        )
+      ) : theme && route === 'clock' ? (
+        <ThemedPart lang={lang}>
+          <ThemedClock theme={theme} mood={mood} childName={themeState.childName} alarms={alarms} onNavigate={navigate} onVolume={showVolume} />
+        </ThemedPart>
+      ) : theme && route === 'player' ? (
+        <ThemedPart lang={lang}><ThemedNowPlaying theme={theme} mood={mood} onNavigate={navigate} onVolume={showVolume} /></ThemedPart>
+      ) : theme ? (
+        <ThemedPart lang={lang}>
+          {route === 'alarms' && <ThemedAlarms theme={theme} mood={mood} onNavigate={navigate} />}
+          {route === 'library' && <ThemedLibrary theme={theme} mood={mood} onNavigate={navigate} onVolume={showVolume} />}
+          {route === 'settings' && (
+            <ThemedSettings theme={theme} mood={mood} childName={themeState.childName} themePicker={themePicker} settings={settings} onSettings={updateSettings} onNavigate={navigate}
+              onBack={() => navigate(returnRoute)} onRenameDevice={() => setRenameRequested(true)} onPower={action => setPower({ mode: 'confirm', action })} />
+          )}
+          {route === 'name' && <ThemedName theme={theme} mood={mood} childName={themeState.childName} onBack={() => navigate('settings')} />}
+          {route === 'wifi' && <ThemedWifi theme={theme} mood={mood} onBack={() => navigate('settings')} />}
+          {route === 'battery' && <ThemedBattery theme={theme} mood={mood} onBack={() => navigate('settings')} />}
+        </ThemedPart>
       ) : (
         <>
           {route === 'clock' && (
             <Clock
               palette={palette}
               lang={lang}
-              alarm={alarm}
+              alarms={alarms}
               isPlaying={isPlaying}
               currentTrack={currentTrack}
               onTogglePlay={togglePlayPause}
@@ -368,6 +483,7 @@ function App() {
             <Settings
               palette={palette}
               lang={lang}
+              themePicker={themePicker}
               settings={settings}
               onSettings={updateSettings}
               onNavigate={navigate}
@@ -379,14 +495,24 @@ function App() {
         </>
       )}
 
+      {theme && volumeUse > 0 && !dimmed && !isFiring && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 150 }}>
+          <ThemedPart lang={lang}><ThemedVolume theme={theme} mood={mood} activity={volumeUse} onClose={() => setVolumeUse(0)} /></ThemedPart>
+        </div>
+      )}
+
       {/* Alarm fired overlay */}
-      {isFiring && (
+      {ringing && theme && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 200 }}>
+          <ThemedPart lang={lang}>
+            <ThemedAlarm theme={theme} mood={mood} childName={themeState.childName} alarm={ringing} onSnooze={snooze} onDismiss={dismiss} />
+          </ThemedPart>
+        </div>
+      )}
+      {ringing && !theme && (
         <div className="alarm-overlay">
           <div className="alarm-overlay-time">
-            {alarm ? (() => {
-              const [h, m] = alarm.time.split(':').map(Number)
-              return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`
-            })() : ''}
+            {ringing.time}
           </div>
           <div className="alarm-overlay-label">Wake Up! ☀️</div>
           <div className="alarm-overlay-actions">
@@ -406,6 +532,11 @@ function App() {
       )}
     </Stage>
   )
+}
+
+/** The themed screens take their language from here. */
+function ThemedPart({ lang, children }: { lang: Lang; children: React.ReactNode }) {
+  return <LangContext.Provider value={lang}><ThemedStage>{children}</ThemedStage></LangContext.Provider>
 }
 
 export default App

@@ -30,7 +30,7 @@ if [ ! -d "$ROOT/releases/$VERSION" ]; then
   echo "→ Seeding release $VERSION"
   mkdir -p "$ROOT/releases/$VERSION"
   tar -C "$SRC" --exclude=.git --exclude=media --exclude=data --exclude=out --exclude=hw/pcb -cf - \
-    dist hw scripts migrations package.json package-lock.json node_modules | tar -C "$ROOT/releases/$VERSION" --no-same-owner -xf -
+    dist hw themes scripts migrations package.json package-lock.json node_modules | tar -C "$ROOT/releases/$VERSION" --no-same-owner -xf -
   echo "$VERSION" > "$ROOT/releases/$VERSION/VERSION"
   chown -R root:root "$ROOT/releases/$VERSION"
 fi
@@ -53,6 +53,9 @@ chown -R "$APP_USER:$APP_USER" "$ROOT/data" "$ROOT/media"
 # --- hw drivers now come from the active release ---
 if [ -d "$ROOT/hw" ] && [ ! -L "$ROOT/hw" ]; then mv "$ROOT/hw" "$ROOT/hw.pre-ota"; fi
 ln -sfn current/hw "$ROOT/hw"
+# Themes ship with the release too; the app reads them from there, this link is
+# the well-known path.
+ln -sfn current/themes "$ROOT/themes"
 
 # --- Updater + units ---
 install -m 755 "$SRC/scripts/updater/kmp-updater.js" "$ROOT/bin/kmp-updater.js"

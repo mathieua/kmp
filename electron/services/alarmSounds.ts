@@ -8,16 +8,16 @@ import type { Track } from './audio'
 
 const RATE = 44100
 
-type Wave = (t: number) => number
+export type Wave = (t: number) => number
 
-interface NoteEvent {
+export interface NoteEvent {
   at: number      // start, seconds
   dur: number     // audible length, seconds
   wave: Wave      // gets time since note start, returns -1..1
 }
 
 /** Additive tone with a fast attack and exponential decay. */
-function tone(freq: number, dur: number, decay: number, harmonics = [1, 0.35, 0.15]): Wave {
+export function tone(freq: number, dur: number, decay: number, harmonics = [1, 0.35, 0.15]): Wave {
   return t => {
     const attack = Math.min(1, t / 0.006)
     const release = Math.min(1, Math.max(0, (dur - t) / 0.02))
@@ -38,7 +38,7 @@ function chirp(f0: number, f1: number, dur: number): Wave {
   }
 }
 
-function render(totalSec: number, events: NoteEvent[]): Buffer {
+export function render(totalSec: number, events: NoteEvent[]): Buffer {
   const samples = new Float32Array(Math.round(totalSec * RATE))
   for (const { at, dur, wave } of events) {
     const start = Math.round(at * RATE)

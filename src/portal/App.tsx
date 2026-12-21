@@ -4,6 +4,7 @@ import { LibraryPage } from './pages/LibraryPage'
 import { ImportPage } from './pages/ImportPage'
 import { UploadPage } from './pages/UploadPage'
 import { SyncPage } from './pages/SyncPage'
+import { ClockPage } from './pages/ClockPage'
 import { UpdatesPage } from './pages/UpdatesPage'
 
 export function App() {
@@ -14,6 +15,7 @@ export function App() {
         <Route path="import" element={<ImportPage />} />
         <Route path="upload" element={<UploadPage />} />
         <Route path="sync" element={<SyncPage />} />
+        <Route path="clock" element={<ClockPage />} />
         <Route path="updates" element={<UpdatesPage />} />
       </Route>
     </Routes>

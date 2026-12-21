@@ -12,3 +12,4 @@ media/*
 hw/pcb/.history/
 out/
 __pycache__/
+.emulator/

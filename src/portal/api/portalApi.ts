@@ -1,4 +1,4 @@
-import type { MediaItem, ImportJob, YoutubePrefetch, UsbDevice, SyncDiff, UpdateStatus } from '../types/portal.types'
+import type { MediaItem, ImportJob, YoutubePrefetch, UsbDevice, SyncDiff, UpdateStatus, ThemeSettings, ThemeStatus } from '../types/portal.types'
 
 const BASE = '/api/portal'
 
@@ -17,6 +17,19 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const portalApi = {
+  // Theme, child's name, day/evening schedule
+  getTheme: () => fetch(`${BASE}/theme`).then(r => json<ThemeStatus>(r)),
+
+  updateTheme: async (patch: Partial<ThemeSettings>) => {
+    const res = await fetch(`${BASE}/theme`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+    if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`)
+    return res.json() as Promise<ThemeStatus>
+  },
+
   // Media library
   getMedia: (params?: { category?: string; artist?: string }) =>
     fetch(`${BASE}/media${qs(params)}`).then(r => json<MediaItem[]>(r)),

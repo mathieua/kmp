@@ -49,7 +49,7 @@ export class AudioService extends EventEmitter {
   // see setAlsaVolume for why). Re-resolved once per play(), since a new
   // ffplay process gets a new, unpredictable stream id every time.
   private currentStreamId: string | null = null
-  private state: PlaybackState = {
+  protected state: PlaybackState = {
     isPlaying: false,
     isMuted: false,
     currentTrack: null,
@@ -63,7 +63,7 @@ export class AudioService extends EventEmitter {
   private mediaDir: string
   // Bumped on every play(); lets a superseded call (rapid skipping) bail out
   // after each await instead of spawning a second ffplay.
-  private playSeq = 0
+  protected playSeq = 0
   private ampEnabled = false
   private libraryProvider: (() => Promise<Track[]>) | null = null
 
@@ -171,6 +171,11 @@ export class AudioService extends EventEmitter {
       if (seq !== this.playSeq) return
     }
 
+    await this.launch(seq, opts.startAt)
+  }
+
+  /** Starts the output process for the current track. `seq` identifies the play() call it belongs to. */
+  protected async launch(seq: number, startAt?: number): Promise<void> {
     const current = this.state.currentTrack!
     const hasPcmStatus = fs.existsSync(PCM_STATUS_PATH)
 
@@ -195,7 +200,7 @@ export class AudioService extends EventEmitter {
     // stream-volume lookup.
     const delayMs = ampWasOn ? WARM_DELAY_MS : hasPcmStatus ? COLD_AMP_DELAY_MS : NO_AMP_DELAY_MS
     const args = ['-nodisp', '-autoexit', '-loglevel', 'quiet', '-af', `adelay=${delayMs}|${delayMs}`]
-    if (opts.startAt) args.push('-ss', String(opts.startAt))
+    if (startAt) args.push('-ss', String(startAt))
     if (current.loop) args.push('-loop', '0')
     args.push(current.filepath)
 
@@ -304,10 +309,15 @@ export class AudioService extends EventEmitter {
     }
   }
 
+  /** True while a track is loaded in the output, playing or paused. */
+  protected hasPlayer(): boolean {
+    return this.player !== null
+  }
+
   async togglePlayPause(): Promise<void> {
     if (this.state.isPlaying) {
       await this.pause()
-    } else if (this.player) {
+    } else if (this.hasPlayer()) {
       await this.resume()
     } else if (this.state.currentTrack) {
       await this.play()
@@ -320,7 +330,7 @@ export class AudioService extends EventEmitter {
    * Silences and kills the current ffplay. `keepAmp` leaves the amplifier
    * enabled (used when switching songs while the I2S clock keeps running).
    */
-  private async killPlayer(keepAmp = false): Promise<void> {
+  protected async killPlayer(keepAmp = false): Promise<void> {
     this.stopPositionTracking()
     const proc = this.player
     if (!proc) return
@@ -348,6 +358,7 @@ export class AudioService extends EventEmitter {
 
   async setVolume(volume: number): Promise<void> {
     this.state.volume = Math.max(0, Math.min(100, volume))
+    this.state.isMuted = false   // the new level is audible, so it is no longer muted
     this.setAlsaVolume(this.state.volume)
     this.emit('stateChange', this.getState())
   }
@@ -539,7 +550,7 @@ export class AudioService extends EventEmitter {
   }
 
   /** Set output volume directly without updating state.volume (used for mute/unmute around transitions). */
-  private setAlsaVolume(pct: number): void {
+  protected setAlsaVolume(pct: number): void {
     if (this.hasWpctl) {
       if (this.currentStreamId) {
         spawn('wpctl', ['set-volume', this.currentStreamId, `${Math.round(pct)}%`], { stdio: 'ignore' })
@@ -555,7 +566,7 @@ export class AudioService extends EventEmitter {
   // Position tracking
   // ---------------------------------------------------------------------------
 
-  private startPositionTracking(): void {
+  protected startPositionTracking(): void {
     this.stopPositionTracking()
     this.positionInterval = setInterval(() => {
       if (this.state.isPlaying) {
@@ -565,7 +576,7 @@ export class AudioService extends EventEmitter {
     }, 1000)
   }
 
-  private stopPositionTracking(): void {
+  protected stopPositionTracking(): void {
     if (this.positionInterval) {
       clearInterval(this.positionInterval)
       this.positionInterval = null

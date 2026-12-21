@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>KMP themes — design reference</title>
+<link rel="stylesheet" href="themes/fonts/fonts.css">
+<style>
+body{margin:0;background:#202227;color:#eee;font-family:Inter,system-ui,sans-serif;padding:24px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 12px}p{margin:0;color:#aaa;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:24px}
+figure{margin:0}figcaption{font-size:13px;color:#bbb;margin-top:6px}
+iframe{width:800px;height:480px;border:0;display:block;border-radius:6px;background:#000}
+.small iframe{width:400px;height:240px}
+.small .frame{width:400px;height:240px;overflow:hidden;border-radius:6px}
+.small .frame iframe{width:800px;height:480px;transform:scale(.5);transform-origin:0 0}
+label{font-size:14px;color:#ccc}
+</style>
+</head>
+<body>
+<h1>KMP 5" — écrans retenus</h1>
+<p>Rendu réel 800×480 (panneau Waveshare 5"). Cocher pour voir à taille réelle.</p>
+<label><input type="checkbox" id="full"> Taille réelle</label>
+<h2>Stade — kmp-one</h2>
+<div class="row" id="stade"></div>
+<h2>Éclair — kmp-two</h2>
+<div class="row" id="eclair"></div>
+<script>
+const sets = {
+  stade: [['clock-day','Horloge · jour'],['clock-evening','Horloge · soir (19:00)'],['nowplaying-day','Lecture · jour'],['nowplaying-evening','Lecture · soir'],['sleep-bright','Veille · pièce éclairée'],['sleep-dark','Veille · pièce sombre']],
+  eclair: [['clock-day','Horloge · jour'],['clock-evening','Horloge · soir (19:00)'],['nowplaying-day','Lecture · jour'],['sleep-bright','Veille · pièce éclairée'],['sleep-dark','Veille · pièce sombre']]
+};
+for (const [theme, list] of Object.entries(sets)) {
+  const row = document.getElementById(theme);
+  for (const [file, label] of list) {
+    const fig = document.createElement('figure');
+    const frame = document.createElement('div'); frame.className = 'frame';
+    const ifr = document.createElement('iframe'); ifr.src = `design/${theme}/${file}.html`; ifr.title = label;
+    frame.appendChild(ifr); fig.appendChild(frame);
+    const cap = document.createElement('figcaption'); cap.textContent = label; fig.appendChild(cap);
+    row.appendChild(fig);
+  }
+}
+const sync = () => document.body.classList.toggle('small', !document.getElementById('full').checked);
+document.getElementById('full').addEventListener('change', sync); sync();
+</script>
+</body>
+</html>

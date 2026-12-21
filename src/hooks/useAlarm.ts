@@ -1,16 +1,16 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Alarm } from '../types'
+import { Alarm, AlarmPatch } from '../types'
 
 export function useAlarm() {
-  const [alarm, setAlarm] = useState<Alarm | null>(null)
-  const [isFiring, setIsFiring] = useState(false)
+  const [alarms, setAlarms] = useState<Alarm[]>([])
+  const [ringing, setRinging] = useState<Alarm | null>(null)
 
   useEffect(() => {
-    window.electronAPI.alarm.getAlarm().then(setAlarm).catch(console.error)
+    window.electronAPI.alarm.getAlarms().then(setAlarms).catch(console.error)
 
-    const unsubFired = window.electronAPI.alarm.onFired(() => setIsFiring(true))
-    const unsubDismissed = window.electronAPI.alarm.onDismissed(() => setIsFiring(false))
-    const unsubUpdated = window.electronAPI.alarm.onUpdated(setAlarm)
+    const unsubFired = window.electronAPI.alarm.onFired(setRinging)
+    const unsubDismissed = window.electronAPI.alarm.onDismissed(() => setRinging(null))
+    const unsubUpdated = window.electronAPI.alarm.onUpdated(setAlarms)
 
     return () => {
       unsubFired()
@@ -19,20 +19,19 @@ export function useAlarm() {
     }
   }, [])
 
-  const setAlarmTime = useCallback(async (time: string, enabled: boolean, soundPath?: string | null) => {
-    const updated = await window.electronAPI.alarm.setAlarm(time, enabled, soundPath)
-    setAlarm(updated)
+  const setAlarm = useCallback(async (id: number, patch: AlarmPatch) => {
+    setAlarms(await window.electronAPI.alarm.setAlarm(id, patch))
   }, [])
 
   const snooze = useCallback(async () => {
     await window.electronAPI.alarm.snooze()
-    setIsFiring(false)
+    setRinging(null)
   }, [])
 
   const dismiss = useCallback(async () => {
     await window.electronAPI.alarm.dismiss()
-    setIsFiring(false)
+    setRinging(null)
   }, [])
 
-  return { alarm, isFiring, setAlarmTime, snooze, dismiss }
+  return { alarms, ringing, setAlarm, snooze, dismiss }
 }

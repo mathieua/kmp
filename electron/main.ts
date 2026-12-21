@@ -3,22 +3,28 @@ import path from 'path'
 import { AudioService, Track } from './services/audio'
 import { AlarmService } from './services/alarm'
 import { HardwareService } from './services/hardware'
+import { ThemeService } from './services/theme'
+import { createPlatform } from './platform'
 import { createApiService } from './services/api'
 import { WifiService } from './services/wifi'
 import { PowerGuard } from './services/powerGuard'
 import { DeviceService } from './services/device'
 import { LibraryService } from './services/library'
 import { ensureAlarmSounds } from './services/alarmSounds'
-import { getDefaultVolume, setDefaultVolume, getPlaylists } from './services/database'
+import { Alarm, AlarmPatch, getDefaultVolume, setDefaultVolume, getIdleSeconds, setIdleSeconds, getPlaylists } from './services/database'
 import fs from 'fs'
 
 const isDev = process.env.NODE_ENV !== 'production'
 const isKiosk = !isDev && process.platform === 'linux'
 
+// Real hardware on a Pi, stand-ins on a laptop (KMP_HARDWARE=mock).
+const platform = createPlatform()
+
 let mainWindow: BrowserWindow | null = null
 let audioService: AudioService
 let alarmService: AlarmService
 let wifiService: WifiService
+let themeService: ThemeService
 let deviceService: DeviceService
 let hardwareService: HardwareService
 
@@ -59,10 +65,12 @@ function createWindow() {
     fullscreen: isKiosk,
     frame: !isKiosk,
     kiosk: isKiosk,
+    ...platform.windowOptions,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
+      ...platform.windowOptions?.webPreferences,
     },
   })
 
@@ -98,7 +106,7 @@ function setupAudioService() {
       ? path.join(app.getPath('home'), 'alarm-clock/media')
       : path.join(__dirname, '../../media'))
 
-  audioService = new AudioService(mediaDir)
+  audioService = platform.createAudio(mediaDir)
   libraryService = new LibraryService(audioService, mediaDir)
   audioService.setLibraryProvider(() => libraryService.getTracks())
   audioService.setVolume(getDefaultVolume())
@@ -114,7 +122,7 @@ function setupAudioService() {
 }
 
 function setupAlarmService() {
-  alarmService = new AlarmService()
+  alarmService = new AlarmService(platform.clock)
 
   // Volume is always ramped up to (and restored to) the parent's default
   // volume, so it doubles as the alarm's maximum loudness.
@@ -124,15 +132,14 @@ function setupAlarmService() {
     await audioService.setVolume(getDefaultVolume())
   }
 
-  alarmService.on('fired', async () => {
+  alarmService.on('fired', async (alarm: Alarm) => {
     clearAlarmTimers()
     alarmSession = true
 
     // Chosen sound (a song or a generated tone) -> else a random song ->
     // else a generated tone, so an empty library never means a silent alarm.
-    const alarm = alarmService.getAlarm()
     const tracks = await libraryService.getTracks()
-    const chosen = alarm?.sound_path
+    const chosen = alarm.sound_path
       ? [...alarmSounds, ...tracks].find(t => t.filepath === alarm.sound_path)
       : undefined
     const track = chosen
@@ -164,7 +171,7 @@ function setupAlarmService() {
       alarmService.dismiss()
     }, 5 * 60_000)
 
-    mainWindow?.webContents.send('alarm:fired')
+    mainWindow?.webContents.send('alarm:fired', alarm)
   })
 
   alarmService.on('dismissed', async () => {
@@ -184,7 +191,23 @@ function setupAlarmService() {
   alarmService.start()
 }
 
-function setupIpcHandlers(mediaDir: string) {
+function applyIdleSeconds(seconds: number): number {
+  const v = setIdleSeconds(seconds)
+  mainWindow?.webContents.send('settings:idleSeconds', v)
+  return v
+}
+
+function setupIpcHandlers() {
+  // Theme, mood and device time (pushed again whenever they change)
+  ipcMain.handle('theme:getState', () => themeService.getState())
+  ipcMain.handle('theme:set', (_, id: string) => themeService.update({ theme: id }))
+  ipcMain.handle('theme:initialize', (_, id: string) => themeService.initializeIfUnset(id))
+  ipcMain.handle('theme:setChildName', (_, childName: string) => themeService.update({ childName }))
+  ipcMain.handle('clock:getState', () => platform.clock.getState())
+  ipcMain.handle('display:getDim', () => hardwareService.getDim())
+  ipcMain.handle('settings:getIdleSeconds', () => getIdleSeconds())
+  ipcMain.handle('settings:setIdleSeconds', (_, seconds: number) => applyIdleSeconds(seconds))
+
   ipcMain.handle('audio:getState', () => {
     return audioService.getState()
   })
@@ -242,9 +265,9 @@ function setupIpcHandlers(mediaDir: string) {
   })
 
   // Alarm IPC handlers
-  ipcMain.handle('alarm:getAlarm', () => alarmService.getAlarm())
-  ipcMain.handle('alarm:setAlarm', (_, time: string, enabled: boolean, soundPath?: string | null) => {
-    const updated = alarmService.setAlarm(time, enabled, soundPath)
+  ipcMain.handle('alarm:getAlarms', () => alarmService.getAlarms())
+  ipcMain.handle('alarm:setAlarm', (_, id: number, patch: AlarmPatch) => {
+    const updated = alarmService.setAlarm(id, patch)
     mainWindow?.webContents.send('alarm:updated', updated)
     return updated
   })
@@ -273,13 +296,19 @@ app.whenReady().then(() => {
   fs.mkdirSync(dataDir, { recursive: true })
   alarmSounds = ensureAlarmSounds(path.join(dataDir, 'alarm-sounds'))
 
-  wifiService = new WifiService()
+  wifiService = platform.wifi
+  themeService = new ThemeService(platform.clock)
 
   const apiService = createApiService(mediaDir, dataDir, wifiService, () => {
     // Called by Express after successful WiFi connect — notify the renderer
     mainWindow?.webContents.send('wifi:connected')
-  })
-  apiService.start(3000)
+  }, themeService, platform.usbSync)
+  apiService.start(platform.port)
+
+  // The database is open from here on.
+  themeService.start()
+  themeService.on('change', state => mainWindow?.webContents.send('theme:state', state))
+  platform.clock.on('change', () => mainWindow?.webContents.send('clock:state', platform.clock.getState()))
 
   // WiFi IPC handlers
   ipcMain.handle('wifi:getStatus', () => wifiService.getStatus())
@@ -294,7 +323,7 @@ app.whenReady().then(() => {
   )
 
   // Device IPC handlers (requires the DB, initialized inside createApiService above)
-  deviceService = new DeviceService(dataDir)
+  deviceService = platform.createDevice(dataDir)
   ipcMain.handle('device:getBattery', () => deviceService.getBattery())
   ipcMain.handle('device:getHostname', () => deviceService.getHostname())
   ipcMain.handle('device:isOnboarded', () => deviceService.isOnboarded())
@@ -318,19 +347,25 @@ app.whenReady().then(() => {
   setupAudioService()
   setupAlarmService()
   deviceService.battery.onUpdate(status => mainWindow?.webContents.send('battery:update', status))
-  new PowerGuard(deviceService.battery, alarmService).start()
+  new PowerGuard(deviceService.battery, alarmService, () => { deviceService.powerOff().catch(console.error) }).start()
 
-  // Hardware integration: only active in production (Pi).
-  // In dev the socket connections will silently retry and the sysfs/GPIO
-  // paths will not exist — all failures are handled gracefully.
-  hardwareService = new HardwareService(audioService, alarmService, event => {
-    if (event === 'off') powerAction('shutdown')
-    else mainWindow?.webContents.send('power:event', event)
+  hardwareService = new HardwareService(platform.driver, audioService, alarmService, {
+    onPower: event => {
+      if (event === 'off') powerAction('shutdown')
+      else mainWindow?.webContents.send('power:event', event)
+    },
+    onButton: () => mainWindow?.webContents.send('display:button'),
+    onKnob: () => mainWindow?.webContents.send('display:knob'),
+    onDim: factor => mainWindow?.webContents.send('display:dim', factor),
   })
   hardwareService.start()
 
-  setupIpcHandlers(mediaDir)
+  setupIpcHandlers()
   createWindow()
+  platform.onReady?.({
+    window: mainWindow!, audio: audioService, alarm: alarmService,
+    theme: themeService, hardware: hardwareService, setIdleSeconds: applyIdleSeconds,
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -341,6 +376,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   hardwareService?.stop()
+  themeService?.stop()
   alarmService?.stop()
   audioService?.destroy()
   if (process.platform !== 'darwin') {

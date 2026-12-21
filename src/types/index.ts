@@ -19,6 +19,7 @@ export interface Playlist {
 
 export interface PlaybackState {
   isPlaying: boolean
+  isMuted?: boolean
   currentTrack: Track | null
   position: number
   duration: number
@@ -88,12 +89,66 @@ export interface BatteryStatus {
 }
 
 export interface Alarm {
+  /** 1 = Monday to Friday, 2 = weekend. Both always exist. */
   id: number
   time: string      // 'HH:MM'
   enabled: boolean
+  /** Weekdays it rings on, 0 = Sunday. Never empty. */
+  days: number[]
   sound_path: string | null
   snooze_minutes: number
   auto_dismiss_minutes: number
+}
+
+export type AlarmPatch = Partial<Pick<Alarm, 'time' | 'enabled' | 'sound_path' | 'days'>>
+
+// Mirrors electron/services/theme.ts and clock.ts
+export type Mood = 'day' | 'evening'
+
+export interface MoodTokens {
+  ground: string
+  ink: string
+  accent: string
+  surface: string
+  decor?: Record<string, string | boolean>
+}
+
+export interface ThemeCopy {
+  greeting: string
+  greetingEvening?: string
+  wakeUp?: string
+  nowPlaying: string
+  sleepHint: string
+}
+
+export interface Theme {
+  id: string
+  name: string
+  fonts: { display: string; body: string }
+  copy: ThemeCopy
+  /** English texts; without them the theme stays in French. */
+  copyEn?: ThemeCopy
+  moods: Record<Mood, MoodTokens>
+  sleep: { ground: string; inkMin: string; inkMax: string; hint?: string; decorOpacity: [number, number] }
+  decor: Record<string, string>
+  images: Record<string, string | null>
+}
+
+export interface ThemeState {
+  theme: string | null
+  childName: string
+  dayAt: string
+  eveningAt: string
+  /** null = one of the colour themes (PALETTES in App.tsx). */
+  active: Theme | null
+  mood: Mood
+  available: { id: string; name: string; colors: string[] }[]
+}
+
+export interface ClockState {
+  base: number
+  virtual: number
+  rate: number
 }
 
 export type PowerEvent = 'hold' | 'cancel' | 'shutdown' | 'restart'
@@ -122,13 +177,14 @@ export interface ElectronAPI {
   }
   alarm: {
     listSounds: () => Promise<Track[]>
-    getAlarm: () => Promise<Alarm | null>
-    setAlarm: (time: string, enabled: boolean, soundPath?: string | null) => Promise<Alarm>
+    getAlarms: () => Promise<Alarm[]>
+    /** Changes only what the patch holds; returns every alarm. */
+    setAlarm: (id: number, patch: AlarmPatch) => Promise<Alarm[]>
     snooze: () => Promise<void>
     dismiss: () => Promise<void>
-    onFired: (callback: () => void) => () => void
+    onFired: (callback: (alarm: Alarm) => void) => () => void
     onDismissed: (callback: () => void) => () => void
-    onUpdated: (callback: (alarm: Alarm) => void) => () => void
+    onUpdated: (callback: (alarms: Alarm[]) => void) => () => void
   }
   audio: {
     getState: () => Promise<PlaybackState>
@@ -150,6 +206,30 @@ export interface ElectronAPI {
   settings: {
     getDefaultVolume: () => Promise<number>
     setDefaultVolume: (volume: number) => Promise<number>
+    getIdleSeconds: () => Promise<number | null>
+    setIdleSeconds: (seconds: number) => Promise<number>
+    onIdleSeconds: (callback: (seconds: number) => void) => () => void
+  }
+  theme: {
+    getState: () => Promise<ThemeState>
+    set: (id: string) => Promise<ThemeState>
+    initialize: (id: string) => Promise<ThemeState>
+    setChildName: (name: string) => Promise<ThemeState>
+    onState: (callback: (state: ThemeState) => void) => () => void
+  }
+  clock: {
+    getState: () => Promise<ClockState>
+    onState: (callback: (state: ClockState) => void) => () => void
+  }
+  display: {
+    /** How strongly the sleep screen shows its content, 0.2-1, from ambient light. */
+    getDim: () => Promise<number>
+    onDim: (callback: (factor: number) => void) => () => void
+    /** A physical button was pressed. */
+    onButton: (callback: () => void) => () => void
+    /** The volume knob was turned or pressed. */
+    onKnob: (callback: () => void) => () => void
+    onSleep: (callback: () => void) => () => void
   }
   sync: {
     getDevice: () => Promise<UsbDevice | null>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Palette, Lang, Route, t, PALETTES, AppSettings } from '../App'
+import { Palette, Lang, Route, t, AppSettings } from '../App'
+import { ThemeState } from '../types'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
 import { Slider } from '../components/Slider'
@@ -7,7 +8,15 @@ import { useWifiConnection, useBattery } from '../hooks/useStatus'
 import { IconPower, IconRestart } from '../components/Icons'
 import type { PowerAction } from '../components/PowerOverlay'
 
+/** Every theme the unit has, old and new, and the one it wears. */
+export interface ThemePicker {
+  chosen: string
+  themes: ThemeState['available']
+  onPick: (id: string) => void
+}
+
 interface SettingsProps {
+  themePicker: ThemePicker
   palette: Palette
   lang: Lang
   settings: AppSettings
@@ -65,25 +74,31 @@ function PowerButton({ icon, label, onClick }: { icon: React.ReactNode; label: s
   )
 }
 
-export function Settings({ palette, lang, settings, onSettings, onNavigate, onBack, onRenameDevice, onPower }: SettingsProps) {
+export const dimOptions = (lang: Lang) => [
+  { v: 0,   label: t(lang, 'never') },
+  { v: 15,  label: `15 ${t(lang, 'seconds')}` },
+  { v: 30,  label: `30 ${t(lang, 'seconds')}` },
+  { v: 60,  label: '1 min' },
+  { v: 180, label: '3 min' },
+]
+
+/** The volume the clock starts at. `set` previews, `save` stores. */
+export function useDefaultVolume() {
+  const [value, set] = useState<number | null>(null)
+  useEffect(() => {
+    window.electronAPI.settings.getDefaultVolume().then(set).catch(() => set(50))
+  }, [])
+  const save = (v: number) => window.electronAPI.settings.setDefaultVolume(Math.round(v)).then(set)
+  return { value, set, save }
+}
+
+export function Settings({ palette, lang, themePicker, settings, onSettings, onNavigate, onBack, onRenameDevice, onPower }: SettingsProps) {
   const wifi = useWifiConnection()
   const battery = useBattery()
-  const [defaultVolume, setDefaultVolume] = useState<number | null>(null)
-
-  useEffect(() => {
-    window.electronAPI.settings.getDefaultVolume().then(setDefaultVolume).catch(() => setDefaultVolume(50))
-  }, [])
+  const { value: defaultVolume, set: setDefaultVolume, save: saveDefaultVolume } = useDefaultVolume()
 
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
     onSettings({ ...settings, [key]: value })
-
-  const dimOptions = [
-    { v: 0,   label: t(lang, 'never') },
-    { v: 15,  label: `15 ${t(lang, 'seconds')}` },
-    { v: 30,  label: `30 ${t(lang, 'seconds')}` },
-    { v: 60,  label: '1 min' },
-    { v: 180, label: '3 min' },
-  ]
 
   return (
     <div style={{
@@ -104,7 +119,7 @@ export function Settings({ palette, lang, settings, onSettings, onNavigate, onBa
               <Slider
                 value={defaultVolume}
                 onChange={setDefaultVolume}
-                onCommit={v => window.electronAPI.settings.setDefaultVolume(Math.round(v)).then(setDefaultVolume)}
+                onCommit={saveDefaultVolume}
                 label={t(lang, 'defaultVolume')}
               />
               <div style={{ minWidth: '3.2em', textAlign: 'right', color: '#fff', fontWeight: 800, fontSize: 'var(--fs-h3)', fontVariantNumeric: 'tabular-nums' }}>
@@ -130,13 +145,13 @@ export function Settings({ palette, lang, settings, onSettings, onNavigate, onBa
         </Row>
 
         <Row title={t(lang, 'theme')}>
-          {(Object.keys(PALETTES) as Array<keyof typeof PALETTES>).map(name => (
-            <Chip accent={palette.accentPlay} key={name} active={settings.theme === name} onClick={() => set('theme', name)}>{name}</Chip>
+          {themePicker.themes.map(th => (
+            <Chip accent={palette.accentPlay} key={th.id} active={themePicker.chosen === th.id} onClick={() => themePicker.onPick(th.id)}>{th.name}</Chip>
           ))}
         </Row>
 
         <Row title={t(lang, 'autoDim')}>
-          {dimOptions.map(o => (
+          {dimOptions(lang).map(o => (
             <Chip accent={palette.accentPlay} key={o.v} active={settings.dimSeconds === o.v} onClick={() => set('dimSeconds', o.v)}>{o.label}</Chip>
           ))}
         </Row>

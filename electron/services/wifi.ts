@@ -314,6 +314,17 @@ export function buildSetupPageHtml(): string {
     .btn-primary { background: #e94560; color: #fff; }
     .btn-ghost   { background: rgba(255,255,255,.08); color: #ccc; margin-top: .6rem; }
 
+    /* Child's name + theme */
+    .field { margin-bottom: 1.1rem; }
+    .themes { display: flex; gap: .6rem; flex-wrap: wrap; }
+    .theme {
+      flex: 1; min-width: 6rem; padding: .5rem; border-radius: 9px; cursor: pointer;
+      background: #16213e; border: 2px solid #1e3a5f; color: #fff; font-size: .9rem; font-weight: 600;
+    }
+    .theme.active { border-color: #e94560; }
+    .swatch { display: flex; height: 2.4rem; border-radius: 6px; overflow: hidden; margin-bottom: .4rem; }
+    .swatch span { flex: 1; } .swatch span:first-child { flex: 2; }
+
     /* Status banners */
     .status {
       margin-top: 1rem;
@@ -331,6 +342,16 @@ export function buildSetupPageHtml(): string {
   <div class="hero">⏰</div>
   <h1>${deviceName}</h1>
   <p class="sub">WiFi Setup</p>
+
+  <!-- Who the clock is for (saved as you go, before connecting) -->
+  <div class="card" id="card-clock">
+    <p class="card-title">This clock</p>
+    <label for="child-name">Child's name</label>
+    <div class="field"><input type="text" id="child-name" maxlength="24" autocomplete="off" onchange="saveClock({ childName: this.value })"></div>
+    <label>Theme</label>
+    <div class="themes" id="themes"></div>
+    <div id="clock-status"></div>
+  </div>
 
   <!-- Step 1: pick a network -->
   <div class="card" id="card-scan">
@@ -376,6 +397,43 @@ export function buildSetupPageHtml(): string {
     function togglePwd() {
       const el = document.getElementById('pwd-input');
       el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    // ── name + theme ─────────────────────────────────────────────────────────
+    function showClock(s) {
+      document.getElementById('child-name').value = s.childName;
+      const box = document.getElementById('themes');
+      box.innerHTML = '';
+      for (const t of s.available) {
+        const b = document.createElement('button');
+        b.className = 'theme' + (t.id === s.theme ? ' active' : '');
+        const swatch = document.createElement('div');
+        swatch.className = 'swatch';
+        for (const c of t.colors) {
+          const el = document.createElement('span');
+          el.style.background = c;
+          swatch.appendChild(el);
+        }
+        b.append(swatch, t.name);
+        b.onclick = () => saveClock({ theme: t.id });
+        box.appendChild(b);
+      }
+    }
+    async function saveClock(patch) {
+      const status = document.getElementById('clock-status');
+      try {
+        const res = await fetch('/api/portal/theme', patch ? {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        } : undefined);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        showClock(data);
+        status.innerHTML = '';
+      } catch {
+        status.innerHTML = '<div class="status status-error">Could not save. Try again.</div>';
+      }
     }
 
     // ── network scan ─────────────────────────────────────────────────────────
@@ -434,6 +492,9 @@ export function buildSetupPageHtml(): string {
       const btn = document.getElementById('connect-btn');
       btn.disabled = true;
       btn.textContent = 'Connecting…';
+      // The clock reboots right after connecting, so make sure the name is in.
+      const childName = document.getElementById('child-name').value;
+      if (childName) await saveClock({ childName });
       setStatus('Connecting to ' + esc(selectedSsid) + ' — this may take 10–20 s…', 'status-info');
       try {
         const res  = await fetch('/api/wifi/connect', {
@@ -458,6 +519,7 @@ export function buildSetupPageHtml(): string {
     }
 
     // ── boot ──────────────────────────────────────────────────────────────────
+    saveClock();
     loadNetworks();
   </script>
 </body>

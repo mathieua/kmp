@@ -1,11 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
 import { Palette, Lang, Route, t } from '../App'
-import { WifiNetwork } from '../types'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
 import { OnScreenKeyboard } from '../components/OnScreenKeyboard'
 import { IconWifi, IconCheck } from '../components/Icons'
-import { useWifiConnection } from '../hooks/useStatus'
+import { bars, useWifiPicker } from '../hooks/useWifiPicker'
 
 interface WifiSettingsProps {
   palette: Palette
@@ -14,46 +12,10 @@ interface WifiSettingsProps {
   onNavigate: (r: Route) => void
 }
 
-type Step = 'list' | 'password' | 'connecting' | 'error'
-
-const bars = (signal: number) => (signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1)
-
 // Change the network from Settings. Unlike first-time setup this connects in
 // place — no hotspot teardown and no reboot.
 export function WifiSettings({ palette, lang, onBack, onNavigate }: WifiSettingsProps) {
-  const current = useWifiConnection()
-  const [step, setStep] = useState<Step>('list')
-  const [networks, setNetworks] = useState<WifiNetwork[]>([])
-  const [scanning, setScanning] = useState(true)
-  const [selected, setSelected] = useState<WifiNetwork | null>(null)
-  const [password, setPassword] = useState('')
-
-  const scan = useCallback(async () => {
-    setScanning(true)
-    try { setNetworks(await window.electronAPI.wifi.scanNetworks()) }
-    catch { setNetworks([]) }
-    finally { setScanning(false) }
-  }, [])
-
-  useEffect(() => { scan() }, [scan])
-
-  const connect = async (net: WifiNetwork, pwd: string) => {
-    setStep('connecting')
-    try {
-      await window.electronAPI.wifi.switchNetwork(net.ssid, pwd)
-      setStep('list')
-      scan()
-    } catch {
-      setStep('error')
-    }
-  }
-
-  const pick = (net: WifiNetwork) => {
-    setSelected(net)
-    setPassword('')
-    if (net.security === 'Open') connect(net, '')
-    else setStep('password')
-  }
+  const { current, step, setStep, networks, scanning, scan, selected, password, setPassword, connect, pick, retry } = useWifiPicker()
 
   const shell = (children: React.ReactNode) => (
     <div style={{
@@ -97,7 +59,7 @@ export function WifiSettings({ palette, lang, onBack, onNavigate }: WifiSettings
   if (step === 'error') {
     return shell(centered(<>
       <span style={{ color: '#ffe0e6' }}>{t(lang, 'connectFailed')}</span>
-      {pill(t(lang, 'tryAgain'), () => setStep(selected && selected.security !== 'Open' ? 'password' : 'list'))}
+      {pill(t(lang, 'tryAgain'), retry)}
     </>))
   }
 

@@ -55,7 +55,7 @@ export function PowerOverlay({ state, lang, onConfirm, onCancel }: PowerOverlayP
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 300,
-      background: 'linear-gradient(135deg, #1a1a3e 0%, #0f0f2e 100%)',
+      background: 'var(--overlay, linear-gradient(135deg, #1a1a3e 0%, #0f0f2e 100%))',
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       gap: 'var(--gap)', padding: 'var(--pad)', textAlign: 'center', color: '#fff',
     }}>

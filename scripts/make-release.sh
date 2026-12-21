@@ -15,7 +15,7 @@ npm run build
 
 OUT="$PWD/out"; STAGE="$(mktemp -d)"
 mkdir -p "$OUT"
-cp -r dist hw scripts migrations package.json package-lock.json node_modules "$STAGE/"
+cp -r dist hw themes scripts migrations package.json package-lock.json node_modules "$STAGE/"
 rm -rf "$STAGE/hw/pcb"
 echo "$VERSION" > "$STAGE/VERSION"
 

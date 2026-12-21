@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { nextAlarmLabel, useNow } from '../lib/clock'
 import { Palette, Lang, Route, t, DATE_LABELS } from '../App'
 import { Alarm, Track } from '../types'
 import { CircleBtn, IconAlarm, IconMusic, IconPlay, IconPause } from '../components/Icons'
@@ -8,20 +8,16 @@ import { StatusIcons } from '../components/StatusIcons'
 interface ClockProps {
   palette: Palette
   lang: Lang
-  alarm: Alarm | null
+  alarms: Alarm[]
   isPlaying: boolean
   currentTrack: Track | null
   onTogglePlay: () => void
   onNavigate: (r: Route) => void
 }
 
-export function Clock({ palette, lang, alarm, isPlaying, currentTrack, onTogglePlay, onNavigate }: ClockProps) {
-  const [now, setNow] = useState(new Date())
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(timer)
-  }, [])
+export function Clock({ palette, lang, alarms, isPlaying, currentTrack, onTogglePlay, onNavigate }: ClockProps) {
+  const now = useNow()
+  const nextAlarm = nextAlarmLabel(alarms, now, lang)
 
   const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`
   const labels = DATE_LABELS[lang] ?? DATE_LABELS.en
@@ -81,13 +77,13 @@ export function Clock({ palette, lang, alarm, isPlaying, currentTrack, onToggleP
         >
           <div style={pill('#facc15')}><IconAlarm size="var(--icon)" stroke="#fff" /></div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {alarm?.enabled ? (
+            {nextAlarm ? (
               <>
                 <div style={{ color: 'rgba(255,255,255,0.78)', fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
                   {t(lang, 'nextAlarm')}
                 </div>
                 <div style={{ color: '#fff', fontSize: 'var(--fs-alarm)', fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
-                  {alarm.time}
+                  {nextAlarm}
                 </div>
               </>
             ) : (

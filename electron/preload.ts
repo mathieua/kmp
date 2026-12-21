@@ -22,6 +22,12 @@ export interface PlaybackState {
   queueIndex: number
 }
 
+function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
+  const listener = (_: Electron.IpcRendererEvent, value: T) => callback(value)
+  ipcRenderer.on(channel, listener)
+  return () => { ipcRenderer.removeListener(channel, listener) }
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
 
@@ -58,32 +64,53 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Alarm controls
   alarm: {
-    getAlarm: () => ipcRenderer.invoke('alarm:getAlarm'),
-    setAlarm: (time: string, enabled: boolean, soundPath?: string | null) => ipcRenderer.invoke('alarm:setAlarm', time, enabled, soundPath),
+    getAlarms: () => ipcRenderer.invoke('alarm:getAlarms'),
+    setAlarm: (id: number, patch: unknown) => ipcRenderer.invoke('alarm:setAlarm', id, patch),
     listSounds: () => ipcRenderer.invoke('alarm:listSounds'),
     snooze: () => ipcRenderer.invoke('alarm:snooze'),
     dismiss: () => ipcRenderer.invoke('alarm:dismiss'),
-    onFired: (callback: () => void) => {
-      const listener = () => callback()
-      ipcRenderer.on('alarm:fired', listener)
-      return () => ipcRenderer.removeListener('alarm:fired', listener)
-    },
+    onFired: (callback: (alarm: unknown) => void) => subscribe('alarm:fired', callback),
     onDismissed: (callback: () => void) => {
       const listener = () => callback()
       ipcRenderer.on('alarm:dismissed', listener)
       return () => ipcRenderer.removeListener('alarm:dismissed', listener)
     },
-    onUpdated: (callback: (alarm: unknown) => void) => {
-      const listener = (_: Electron.IpcRendererEvent, alarm: unknown) => callback(alarm)
+    onUpdated: (callback: (alarms: unknown) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, alarms: unknown) => callback(alarms)
       ipcRenderer.on('alarm:updated', listener)
       return () => ipcRenderer.removeListener('alarm:updated', listener)
     },
+  },
+
+  // Theme, mood and device time
+  theme: {
+    getState: () => ipcRenderer.invoke('theme:getState'),
+    set: (id: string) => ipcRenderer.invoke('theme:set', id),
+    initialize: (id: string) => ipcRenderer.invoke('theme:initialize', id),
+    setChildName: (name: string) => ipcRenderer.invoke('theme:setChildName', name),
+    onState: (callback: (state: unknown) => void) => subscribe('theme:state', callback),
+  },
+  clock: {
+    getState: () => ipcRenderer.invoke('clock:getState'),
+    onState: (callback: (state: unknown) => void) => subscribe('clock:state', callback),
+  },
+
+  // Sleep screen inputs from the hardware side
+  display: {
+    getDim: () => ipcRenderer.invoke('display:getDim'),
+    onDim: (callback: (factor: number) => void) => subscribe('display:dim', callback),
+    onButton: (callback: () => void) => subscribe('display:button', callback),
+    onKnob: (callback: () => void) => subscribe('display:knob', callback),
+    onSleep: (callback: () => void) => subscribe('display:sleep', callback),
   },
 
   // Persistent settings the main process also needs (alarm volume)
   settings: {
     getDefaultVolume: (): Promise<number> => ipcRenderer.invoke('settings:getDefaultVolume'),
     setDefaultVolume: (volume: number): Promise<number> => ipcRenderer.invoke('settings:setDefaultVolume', volume),
+    getIdleSeconds: (): Promise<number | null> => ipcRenderer.invoke('settings:getIdleSeconds'),
+    setIdleSeconds: (seconds: number): Promise<number> => ipcRenderer.invoke('settings:setIdleSeconds', seconds),
+    onIdleSeconds: (callback: (seconds: number) => void) => subscribe('settings:idleSeconds', callback),
   },
 
   // WiFi provisioning
