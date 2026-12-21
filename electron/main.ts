@@ -201,6 +201,7 @@ function setupIpcHandlers() {
   // Theme, mood and device time (pushed again whenever they change)
   ipcMain.handle('theme:getState', () => themeService.getState())
   ipcMain.handle('theme:set', (_, id: string) => themeService.update({ theme: id }))
+  ipcMain.handle('theme:initialize', (_, id: string) => themeService.initializeIfUnset(id))
   ipcMain.handle('theme:setChildName', (_, childName: string) => themeService.update({ childName }))
   ipcMain.handle('clock:getState', () => platform.clock.getState())
   ipcMain.handle('display:getDim', () => hardwareService.getDim())

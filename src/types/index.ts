@@ -213,6 +213,7 @@ export interface ElectronAPI {
   theme: {
     getState: () => Promise<ThemeState>
     set: (id: string) => Promise<ThemeState>
+    initialize: (id: string) => Promise<ThemeState>
     setChildName: (name: string) => Promise<ThemeState>
     onState: (callback: (state: ThemeState) => void) => () => void
   }

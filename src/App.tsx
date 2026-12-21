@@ -231,7 +231,10 @@ function App() {
   // Never chosen on this unit: keep the colours it already had.
   const neverChosen = themeState !== null && themeState.theme === null
   useEffect(() => {
-    if (neverChosen) pickTheme(settings.theme in PALETTES ? settings.theme : 'Sunset')
+    if (neverChosen) {
+      const legacyTheme = settings.theme in PALETTES ? settings.theme : 'Sunset'
+      window.electronAPI.theme.initialize(legacyTheme).catch(console.error)
+    }
   }, [neverChosen])   // eslint-disable-line react-hooks/exhaustive-deps
 
 

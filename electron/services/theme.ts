@@ -204,6 +204,12 @@ export class ThemeService extends EventEmitter {
     }
   }
 
+  /** Applies the renderer's legacy palette only if no theme has been chosen yet. */
+  initializeIfUnset(id: string): ThemeState {
+    if (getThemeSettings().theme !== null) return this.getState()
+    return this.update({ theme: id })
+  }
+
   /** Validates, saves and applies a partial change. Throws on bad input. */
   update(patch: Partial<Record<keyof ThemeSettings, unknown>>): ThemeState {
     const next: Partial<ThemeSettings> = {}

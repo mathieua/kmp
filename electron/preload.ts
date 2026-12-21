@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   theme: {
     getState: () => ipcRenderer.invoke('theme:getState'),
     set: (id: string) => ipcRenderer.invoke('theme:set', id),
+    initialize: (id: string) => ipcRenderer.invoke('theme:initialize', id),
     setChildName: (name: string) => ipcRenderer.invoke('theme:setChildName', name),
     onState: (callback: (state: unknown) => void) => subscribe('theme:state', callback),
   },
