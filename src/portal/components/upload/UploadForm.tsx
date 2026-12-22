@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { Category } from '../../types/portal.types'
+import { DevicePicker } from '../devices/DevicePicker'
 
 interface Props {
   filename: string
-  onSubmit: (meta: { title: string; artist: string; category: Category }) => void
+  onSubmit: (meta: { title: string; artist: string; category: Category; copyTo: string[] }) => void
   onCancel: () => void
   isUploading: boolean
   progress: number
@@ -20,10 +21,11 @@ export function UploadForm({ filename, onSubmit, onCancel, isUploading, progress
   const [title, setTitle] = useState(defaultTitle)
   const [artist, setArtist] = useState('')
   const [category, setCategory] = useState<Category>('music')
+  const [copyTo, setCopyTo] = useState<string[]>([])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    onSubmit({ title, artist, category })
+    onSubmit({ title, artist, category, copyTo })
   }
 
   return (
@@ -40,6 +42,7 @@ export function UploadForm({ filename, onSubmit, onCancel, isUploading, progress
           {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
+      <DevicePicker label="Also add to" selected={copyTo} onChange={setCopyTo} disabled={isUploading} />
       {isUploading && (
         <div>
           <div style={styles.progressBar}>

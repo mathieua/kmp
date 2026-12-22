@@ -10,12 +10,15 @@ interface ImportParams {
   title: string
   artist: string
   category: Category
+  /** Ids of other clocks to copy it to */
+  copyTo: string[]
 }
 
 export function useYoutubeImport() {
   const [stage, setStage] = useState<Stage>('idle')
   const [prefetchData, setPrefetchData] = useState<YoutubePrefetch | null>(null)
   const [activeJob, setActiveJob] = useState<ImportJob | null>(null)
+  const [copyJobId, setCopyJobId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const prefetch = useCallback(async (url: string) => {
@@ -48,6 +51,7 @@ export function useYoutubeImport() {
     setStage('idle')
     setPrefetchData(null)
     setActiveJob(null)
+    setCopyJobId(null)
     setError(null)
   }, [])
 
@@ -58,11 +62,12 @@ export function useYoutubeImport() {
     })
   })
 
-  useWebSocket('download_complete', ({ jobId, mediaItem }) => {
+  useWebSocket('download_complete', ({ jobId, mediaItem, copyJobId: copyId }) => {
     setActiveJob(prev => {
       if (!prev || prev.id !== (jobId as number)) return prev
       return { ...prev, status: 'complete', progress_percent: 100, media_item_id: (mediaItem as { id: number }).id }
     })
+    if (activeJob?.id === (jobId as number)) setCopyJobId((copyId as string | null) ?? null)
     setStage('done')
   })
 
@@ -79,6 +84,7 @@ export function useYoutubeImport() {
     stage,
     prefetchData,
     activeJob,
+    copyJobId,
     prefetch,
     startImport,
     reset,
