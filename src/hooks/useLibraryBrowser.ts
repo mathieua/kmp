@@ -1,15 +1,29 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Lang, Route, t } from '../App'
 import { Track } from '../types'
-import { useLibrary, usePlayback, usePlaylists } from './useAudio'
+import { useLibrary, usePlayback, usePlaylists, useSleepSounds } from './useAudio'
 import { searchTracks, sortByTitle, groupTracks, Group } from '../lib/media'
 
 export type Tab = 'songs' | 'artists' | 'albums' | 'search'
 
+const SLEEP_PREFIX = 'sleep-sound:'
+const LULLABIES = ['brahms', 'clair', 'twinkle']
+
+/** A sleep sound under its name in the chosen language, which is then also what the player shows. */
+function named(track: Track, lang: Lang): Track {
+  const id = track.id.slice(SLEEP_PREFIX.length)
+  return {
+    ...track,
+    title: t(lang, `slp_${id}` as Parameters<typeof t>[1]),
+    artist: t(lang, LULLABIES.includes(id) ? 'snd_musicbox' : 'soothingSound'),
+  }
+}
+
 // ── Playlists ──────────────────────────────────────────────────────────────
-// "All" is built in (every song, sorted by title). Other playlists are made in
-// the parent app and keep the order they were given. With only "All" it opens
-// right away; the playlist picker is always one tap away via the header button.
+// "All" (every song, sorted by title) and "Sleep" are built in. Other playlists
+// are made in the parent app and keep the order they were given. Without any of
+// those "All" opens right away; Sleep and the playlist picker are always one
+// tap away via the header buttons.
 interface PlaylistView {
   id: string
   name: string
@@ -28,6 +42,7 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
   const { tracks, isLoading } = useLibrary()
   const player = usePlayback()
   const dbPlaylists = usePlaylists()
+  const sleepSounds = useSleepSounds()
 
   const [playlistId, setPlaylistId] = useState(saved.playlist)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -49,11 +64,13 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
         // Songs whose files are gone are skipped.
         songs: p.paths.map(path => byPath.get(path)).filter((tr): tr is Track => !!tr),
       })),
+      { id: 'sleep', name: t(lang, 'sleep'), coverIndex: 4, emoji: '🌙', ordered: true, songs: sleepSounds.map(s => named(s, lang)) },
     ]
-  }, [tracks, dbPlaylists, lang])
+  }, [tracks, dbPlaylists, sleepSounds, lang])
 
-  // Only "All" -> open it right away; otherwise show the picker until one is chosen.
-  const chosen = views.find(v => v.id === playlistId) ?? (views.length === 1 ? views[0] : null)
+  // No playlists of their own -> open "All" right away; otherwise show the picker until one is chosen.
+  const hasOwnPlaylists = dbPlaylists.length > 0
+  const chosen = views.find(v => v.id === playlistId) ?? (hasOwnPlaylists ? null : views[0])
   const playlist = pickerOpen ? null : chosen
 
   const songs = playlist?.songs ?? []
@@ -69,7 +86,9 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
     artist !== null ? artists.find(g => g.name === artist) ?? null
     : album !== null ? albums.find(g => g.name === album) ?? null
     : null
-  const inDetail = selectedGroup !== null
+  const isSleep = playlist?.id === 'sleep'
+  // A plain list: no tabs to browse by artist or album, or to search.
+  const inDetail = selectedGroup !== null || isSleep
   const searching = tab === 'search' && kbOpen
 
   const goTab = (next: Tab) => {
@@ -80,8 +99,9 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
   }
 
   const back = () => {
-    if (inDetail) { setArtist(null); setAlbum(null) }
-    else if (views.length > 1) setPickerOpen(true)
+    if (selectedGroup) { setArtist(null); setAlbum(null) }
+    else if (hasOwnPlaylists) setPickerOpen(true)
+    else if (isSleep) choosePlaylist('all')
     else onNavigate('clock')
   }
 
@@ -110,6 +130,6 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
     tracks, isLoading, player, views, chosen, playlist, songs, artists, albums, results,
     count, artistName, albumName, selectedGroup, inDetail, searching, title, tabs,
     tab, goTab, query, setQuery, kbOpen, setKbOpen, setArtist, setAlbum,
-    openPicker: () => setPickerOpen(true), closePicker, choosePlaylist, back, play,
+    openSleep: () => choosePlaylist('sleep'), openPicker: () => setPickerOpen(true), closePicker, choosePlaylist, back, play,
   }
 }

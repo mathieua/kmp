@@ -5,7 +5,7 @@ import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
 import { OnScreenKeyboard } from '../components/OnScreenKeyboard'
 import {
-  CircleBtn, IconList, IconMusic, IconPlay, IconPause, IconSearch, IconClose, IconChevronRight, Equalizer,
+  CircleBtn, IconList, IconMoon, IconMusic, IconPlay, IconPause, IconSearch, IconClose, IconChevronRight, Equalizer,
 } from '../components/Icons'
 import { artworkUrl, formatTime, firstArtwork, Group } from '../lib/media'
 
@@ -57,7 +57,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
     tracks, isLoading, player, views, chosen, playlist, songs, artists, albums, results,
     count, artistName, albumName, selectedGroup, inDetail, searching, title, tabs,
     tab, goTab, query, setQuery, kbOpen, setKbOpen, setArtist, setAlbum,
-    openPicker, closePicker, choosePlaylist, back, play,
+    openSleep, openPicker, closePicker, choosePlaylist, back, play,
   } = useLibraryBrowser(lang, onNavigate)
 
   const trackRow = (track: Track, queue: Track[], i: number) => {
@@ -66,7 +66,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
     return (
       <ListRow key={track.id} active={active} onClick={() => play(queue, track)}>
         <Art src={track.artwork} index={i} size="var(--thumb)" radius="var(--r-xs)">
-          {active && player.isPlaying ? <Equalizer /> : <IconMusic size="var(--icon-sm)" stroke="#fff" />}
+          {active && player.isPlaying ? <Equalizer /> : track.sleep ? <IconMoon size="var(--icon-sm)" stroke="#fff" /> : <IconMusic size="var(--icon-sm)" stroke="#fff" />}
         </Art>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 800, ...ellipsis }}>{track.title}</div>
@@ -203,6 +203,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
         <>
           <ScreenHeader title={title} onBack={back} right={
             <HeaderActions onNavigate={onNavigate}>
+              {playlist.id !== 'sleep' && <CircleBtn onClick={openSleep}><IconMoon size="var(--icon)" /></CircleBtn>}
               <CircleBtn onClick={openPicker}><IconList size="var(--icon)" /></CircleBtn>
             </HeaderActions>
           } />

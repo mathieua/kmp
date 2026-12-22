@@ -20,6 +20,7 @@ export interface PlaybackState {
   volume: number
   queue: Track[]
   queueIndex: number
+  sleepSeconds: number | null
 }
 
 function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
@@ -35,6 +36,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   audio: {
     getState: (): Promise<PlaybackState> => ipcRenderer.invoke('audio:getState'),
     getPlaylists: () => ipcRenderer.invoke('library:getPlaylists'),
+    getSleepSounds: (): Promise<Track[]> => ipcRenderer.invoke('library:getSleepSounds'),
     scanMedia: (): Promise<Track[]> => ipcRenderer.invoke('audio:scanMedia'),
     play: (track?: Track): Promise<void> => ipcRenderer.invoke('audio:play', track),
     pause: (): Promise<void> => ipcRenderer.invoke('audio:pause'),
@@ -45,6 +47,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setQueue: (tracks: Track[], startIndex: number): void => {
       ipcRenderer.invoke('audio:setQueue', tracks, startIndex)
     },
+    setSleepTimer: (seconds: number | null): Promise<void> => ipcRenderer.invoke('audio:setSleepTimer', seconds),
     seek: (seconds: number): Promise<void> => ipcRenderer.invoke('audio:seek', seconds),
     next: (): Promise<void> => ipcRenderer.invoke('audio:next'),
     previous: (): Promise<void> => ipcRenderer.invoke('audio:previous'),

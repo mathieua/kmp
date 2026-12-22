@@ -8,6 +8,8 @@ export interface Track {
   artwork?: string
   duration?: number
   loop?: boolean
+  /** From the Sleep list: starting one also starts the sleep timer. */
+  sleep?: boolean
 }
 
 export interface Playlist {
@@ -26,6 +28,8 @@ export interface PlaybackState {
   volume: number
   queue: Track[]
   queueIndex: number
+  /** Seconds left on the sleep timer; null = off. */
+  sleepSeconds: number | null
 }
 
 export interface UsbDevice {
@@ -189,6 +193,7 @@ export interface ElectronAPI {
   audio: {
     getState: () => Promise<PlaybackState>
     getPlaylists: () => Promise<Playlist[]>
+    getSleepSounds: () => Promise<Track[]>
     scanMedia: () => Promise<Track[]>
     play: (track?: Track) => Promise<void>
     pause: () => Promise<void>
@@ -197,6 +202,7 @@ export interface ElectronAPI {
     stop: () => Promise<void>
     setVolume: (volume: number) => Promise<void>
     setQueue: (tracks: Track[], startIndex: number) => void
+    setSleepTimer: (seconds: number | null) => Promise<void>
     seek: (seconds: number) => Promise<void>
     next: () => Promise<void>
     previous: () => Promise<void>

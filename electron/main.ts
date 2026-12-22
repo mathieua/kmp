@@ -11,6 +11,7 @@ import { PowerGuard } from './services/powerGuard'
 import { DeviceService } from './services/device'
 import { LibraryService } from './services/library'
 import { ensureAlarmSounds } from './services/alarmSounds'
+import { ensureSleepSounds } from './services/sleepSounds'
 import { Alarm, AlarmPatch, getDefaultVolume, setDefaultVolume, getIdleSeconds, setIdleSeconds, getPlaylists } from './services/database'
 import fs from 'fs'
 
@@ -40,6 +41,8 @@ async function powerAction(action: 'shutdown' | 'restart'): Promise<void> {
 let libraryService: LibraryService
 // Generated alarm tones (written to the data dir on startup)
 let alarmSounds: Track[] = []
+// Kept apart from the library, so a random song is never white noise
+let sleepSounds: Promise<Track[]> = Promise.resolve([])
 // True from the moment an alarm fires until it's dismissed/snoozed, so we only
 // restore the volume afterwards when an alarm actually changed it.
 let alarmSession = false
@@ -149,6 +152,7 @@ function setupAlarmService() {
 
     if (track) {
       await audioService.setVolume(0)
+      audioService.setSleepTimer(null)   // or it would fade the alarm out
       await audioService.play(track)
 
       // Fade in from 0 to the default volume over 30s (10 steps × 3s)
@@ -213,6 +217,7 @@ function setupIpcHandlers() {
   })
 
   ipcMain.handle('library:getPlaylists', () => getPlaylists())
+  ipcMain.handle('library:getSleepSounds', () => sleepSounds)
   ipcMain.handle('audio:scanMedia', () => libraryService.getTracks())
 
   ipcMain.handle('audio:play', async (_, track?: Track) => {
@@ -242,6 +247,8 @@ function setupIpcHandlers() {
   ipcMain.handle('audio:setQueue', (_, tracks: Track[], startIndex: number) => {
     audioService.setQueue(tracks, startIndex)
   })
+
+  ipcMain.handle('audio:setSleepTimer', (_, seconds: number | null) => audioService.setSleepTimer(seconds))
 
   ipcMain.handle('audio:seek', async (_, seconds: number) => {
     await audioService.seek(seconds)
@@ -362,6 +369,8 @@ app.whenReady().then(() => {
 
   setupIpcHandlers()
   createWindow()
+  sleepSounds = ensureSleepSounds(path.join(dataDir, 'sleep-sounds'))
+    .catch(err => { console.error('[sleep]', err); return [] })
   platform.onReady?.({
     window: mainWindow!, audio: audioService, alarm: alarmService,
     theme: themeService, hardware: hardwareService, setIdleSeconds: applyIdleSeconds,

@@ -3,8 +3,9 @@ import { Palette, Lang, Route, t, DATE_LABELS, SONG_GRADIENTS } from '../App'
 import { usePlayback } from '../hooks/useAudio'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
+import { SleepTimerButton } from '../components/SleepTimerButton'
 import { Slider } from '../components/Slider'
-import { CircleBtn, IconMusic, IconPlay, IconPause, IconSkipBack, IconSkipFwd } from '../components/Icons'
+import { CircleBtn, IconMoon, IconMusic, IconPlay, IconPause, IconSkipBack, IconSkipFwd } from '../components/Icons'
 import { artworkUrl, formatTime } from '../lib/media'
 
 interface MusicPlayerProps {
@@ -45,7 +46,11 @@ export function MusicPlayer({ palette, lang, onNavigate }: MusicPlayerProps) {
       <ScreenHeader
         title={<DateTime lang={lang} />}
         onBack={() => onNavigate('library')}
-        right={<HeaderActions onNavigate={onNavigate} />}
+        right={
+          <HeaderActions onNavigate={onNavigate}>
+            <SleepTimerButton lang={lang} className="timer-pill" iconSize="var(--icon-sm)" />
+          </HeaderActions>
+        }
       />
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: 'var(--pad)' }}>
@@ -59,6 +64,7 @@ export function MusicPlayer({ palette, lang, onNavigate }: MusicPlayerProps) {
         }}>
           {art
             ? <img src={art} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            : currentTrack?.sleep ? <IconMoon size="var(--icon-xl)" stroke="rgba(255,255,255,0.85)" />
             : <IconMusic size="var(--icon-xl)" stroke="rgba(255,255,255,0.85)" />}
         </div>
 
