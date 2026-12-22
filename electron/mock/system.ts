@@ -2,6 +2,8 @@ import { DeviceService } from '../services/device'
 import { setHostnameOnboarded } from '../services/database'
 import { WifiConnection, WifiNetwork, WifiService, WifiStatus } from '../services/wifi'
 
+export interface FakeBattery { present: boolean; level: number; charging: boolean }
+
 /** Never touches the laptop: no rename, no shutdown, no reboot. */
 export class MockDeviceService extends DeviceService {
   private hostname = 'kmp-emulator'
@@ -9,6 +11,19 @@ export class MockDeviceService extends DeviceService {
   constructor(private onPower: (action: 'shutdown' | 'restart') => void) {
     super()
     this.battery.stop()
+  }
+
+  setBattery({ present, level, charging }: FakeBattery): void {
+    const power = 4.7
+    const wattHours = 25 * (charging ? 100 - level : level) / 100
+    this.battery.report(!present ? null : {
+      level, charging, power,
+      state: !charging ? 'discharging' : level < 100 ? 'charging' : 'full',
+      voltage: 6 + level * 0.024,
+      current: (charging ? 1 : -1) * 0.62,
+      externalPower: charging,
+      minutesRemaining: Math.round(wattHours / power * 60),
+    })
   }
 
   getHostname(): string {

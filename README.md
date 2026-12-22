@@ -130,6 +130,13 @@ media/
   podcasts/
 ```
 
+## Sleep Sounds
+
+The moon in the music library opens the Sleep list: music-box lullabies, rain, fan and noise. They are
+generated on the clock at first start (`electron/services/sleepSounds.ts`), so there are no recordings
+to license, and they are never picked as a random song. They loop until the sleep timer, which starts at
+30 minutes and fades out over the last one. An alarm cancels the timer.
+
 ## Themes
 
 Themes are chosen on the clock (Settings), in the parent portal (Clock page) or on the WiFi

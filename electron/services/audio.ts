@@ -18,6 +18,10 @@ const WARM_DELAY_MS = 350       // amp already on — only covers the stream-vol
 const NO_AMP_DELAY_MS = 250     // no I2S amp on this unit
 const STREAM_LOOKUP_TIMEOUT_MS = 3000
 
+/** Set by itself when a sleep sound starts, as those never end. */
+const SLEEP_TIMER_MINUTES = 30
+const SLEEP_FADE_SECONDS = 60
+
 export interface Track {
   id: string
   filename: string
@@ -29,6 +33,8 @@ export interface Track {
   duration?: number
   /** Repeat forever (generated alarm sounds are short patterns). */
   loop?: boolean
+  /** From the Sleep list: starting one also starts the sleep timer. */
+  sleep?: boolean
 }
 
 export interface PlaybackState {
@@ -40,7 +46,12 @@ export interface PlaybackState {
   volume: number
   queue: Track[]
   queueIndex: number
+  /** Seconds until the sleep timer has faded the sound out; null = off. */
+  sleepSeconds: number | null
 }
+
+/** Length of one of our own 16-bit mono WAVs, in samples. */
+const wavSamples = (filepath: string) => Math.floor((fs.statSync(filepath).size - 44) / 2)
 
 export class AudioService extends EventEmitter {
   private player: ChildProcess | null = null
@@ -58,7 +69,9 @@ export class AudioService extends EventEmitter {
     volume: 70,
     queue: [],
     queueIndex: -1,
+    sleepSeconds: null,
   }
+  private sleepInterval: NodeJS.Timeout | null = null
   private positionInterval: NodeJS.Timeout | null = null
   private mediaDir: string
   // Bumped on every play(); lets a superseded call (rapid skipping) bail out
@@ -154,6 +167,11 @@ export class AudioService extends EventEmitter {
     const seq = ++this.playSeq
     if (!track && !this.state.currentTrack) return
 
+    const wasAsleep = this.hasPlayer() && this.state.currentTrack?.sleep
+    if ((track ?? this.state.currentTrack)?.sleep && !wasAsleep && this.state.sleepSeconds === null) {
+      this.setSleepTimer(SLEEP_TIMER_MINUTES * 60)
+    }
+
     if (track || opts.startAt !== undefined) {
       if (track) {
         this.state.currentTrack = track
@@ -199,9 +217,11 @@ export class AudioService extends EventEmitter {
     // a warm switch or a unit with no amp needs just enough to cover the
     // stream-volume lookup.
     const delayMs = ampWasOn ? WARM_DELAY_MS : hasPcmStatus ? COLD_AMP_DELAY_MS : NO_AMP_DELAY_MS
-    const args = ['-nodisp', '-autoexit', '-loglevel', 'quiet', '-af', `adelay=${delayMs}|${delayMs}`]
-    if (startAt) args.push('-ss', String(startAt))
-    if (current.loop) args.push('-loop', '0')
+    // Loops repeat inside the filter: ffplay's own -loop starts the filters
+    // over, so every round would begin with the padding again.
+    const loop = current.loop ? `aloop=loop=-1:size=${wavSamples(current.filepath)},` : ''
+    const args = ['-nodisp', '-autoexit', '-loglevel', 'quiet', '-af', `${loop}adelay=${delayMs}|${delayMs}`]
+    if (startAt && !current.loop) args.push('-ss', String(startAt))
     args.push(current.filepath)
 
     const proc = spawn('ffplay', args)
@@ -256,7 +276,7 @@ export class AudioService extends EventEmitter {
     // be mistaken for it.
     this.currentStreamId = await this.waitForStreamId(proc, seq)
     if (seq !== this.playSeq) return
-    this.setAlsaVolume(this.state.volume)
+    this.setAlsaVolume(this.outputVolume())
 
     this.state.isPlaying = true
     this.emit('stateChange', this.getState())
@@ -302,7 +322,7 @@ export class AudioService extends EventEmitter {
       this.player.kill('SIGCONT')           // I2S resumes
       await new Promise<void>(resolve => setTimeout(resolve, 50))
       this.setAmpSD(true)                   // amp on once BCLK is stable again
-      setTimeout(() => this.setAlsaVolume(this.state.volume), 50)
+      setTimeout(() => this.setAlsaVolume(this.outputVolume()), 50)
       this.state.isPlaying = true
       this.startPositionTracking()
       this.emit('stateChange', this.getState())
@@ -359,14 +379,50 @@ export class AudioService extends EventEmitter {
   async setVolume(volume: number): Promise<void> {
     this.state.volume = Math.max(0, Math.min(100, volume))
     this.state.isMuted = false   // the new level is audible, so it is no longer muted
-    this.setAlsaVolume(this.state.volume)
+    this.setAlsaVolume(this.outputVolume())
     this.emit('stateChange', this.getState())
   }
 
   async toggleMute(): Promise<void> {
     this.state.isMuted = !this.state.isMuted
-    this.setAlsaVolume(this.state.isMuted ? 0 : this.state.volume)
+    this.setAlsaVolume(this.outputVolume())
     this.emit('stateChange', this.getState())
+  }
+
+  /** What the speaker gets: the chosen volume, lowered while the sleep timer fades out. */
+  protected outputVolume(): number {
+    const { isMuted, volume, sleepSeconds } = this.state
+    if (isMuted) return 0
+    return sleepSeconds === null ? volume : volume * Math.min(1, sleepSeconds / SLEEP_FADE_SECONDS)
+  }
+
+  /** Fades the sound out and stops it after `seconds`; null turns the timer off. */
+  setSleepTimer(seconds: number | null): void {
+    if (this.sleepInterval) clearInterval(this.sleepInterval)
+    this.sleepInterval = null
+    const wasFading = this.isFading()
+    this.state.sleepSeconds = seconds
+    if (wasFading || this.isFading()) this.setAlsaVolume(this.state.isPlaying ? this.outputVolume() : 0)
+    this.emit('stateChange', this.getState())
+    if (seconds === null) return
+
+    // Not the wall clock: that one jumps when the time is set.
+    const endsAt = performance.now() + seconds * 1000
+    this.sleepInterval = setInterval(() => {
+      const left = Math.max(0, Math.round((endsAt - performance.now()) / 1000))
+      if (left === this.state.sleepSeconds) return
+      this.state.sleepSeconds = left
+      if (left === 0) {
+        void this.stop().then(() => this.setSleepTimer(null))
+        return
+      }
+      if (this.isFading() && this.state.isPlaying) this.setAlsaVolume(this.outputVolume())
+      this.emit('stateChange', this.getState())
+    }, 1000)
+  }
+
+  private isFading(): boolean {
+    return this.state.sleepSeconds !== null && this.state.sleepSeconds < SLEEP_FADE_SECONDS
   }
 
   async setQueue(tracks: Track[], startIndex: number = 0): Promise<void> {
@@ -445,6 +501,7 @@ export class AudioService extends EventEmitter {
 
   /** Tear down the amp control daemon on service shutdown. */
   destroy(): void {
+    if (this.sleepInterval) clearInterval(this.sleepInterval)
     this.setAmpSD(false)
     this.ampProc?.kill()
     this.ampProc = null

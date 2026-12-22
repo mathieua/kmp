@@ -17,7 +17,7 @@ import { MockClock } from './clock'
 import { MockHardwareDriver } from './driver'
 import { registerSamples, writeSamples } from './samples'
 import { HIDDEN_WINDOW, runComparison } from './shots'
-import { MockDeviceService, MockWifiService } from './system'
+import { FakeBattery, MockDeviceService, MockWifiService } from './system'
 
 const ROOT = path.resolve(__dirname, '../../..')
 const COMPARE_DIR = process.env.KMP_EMULATOR_COMPARE
@@ -49,6 +49,8 @@ export function createMockPlatform(): Platform {
   const driver = new MockHardwareDriver()
   const wifi = new MockWifiService()
   let running: RunningApp | null = null
+  let device: MockDeviceService | null = null
+  let battery: FakeBattery = { present: true, level: 76, charging: false }
 
   const key = (name: string, repeat: boolean): boolean => {
     const action = KEYS[name]
@@ -66,7 +68,7 @@ export function createMockPlatform(): Platform {
       writeSamples(samplesDir)
       return new MockAudioService(mediaDir)
     },
-    createDevice: () => new MockDeviceService(action => {
+    createDevice: () => device = new MockDeviceService(action => {
       // Stand-in for the real thing: "off" closes the emulator, a restart
       // reloads the screen, after the UI had time to show its message.
       setTimeout(() => {
@@ -91,6 +93,7 @@ export function createMockPlatform(): Platform {
       ctx.window.webContents.on('before-input-event', (e, input: Input) => {
         if (input.type === 'keyDown' && !input.meta && !input.control && key(input.key, input.isAutoRepeat)) e.preventDefault()
       })
+      device?.setBattery(battery)
       openPanel(ctx, audio)
     },
   }
@@ -114,7 +117,7 @@ export function createMockPlatform(): Platform {
       panel.webContents.send('emu:state', {
         clock: clock.getState(),
         lux: driver.lux, backlight: driver.backlight, led: driver.led, dim: ctx.hardware.getDim(),
-        offline: wifi.offline, idleSeconds: getIdleSeconds(),
+        offline: wifi.offline, battery, idleSeconds: getIdleSeconds(),
         theme: ctx.theme.getState(),
       })
     }
@@ -141,9 +144,16 @@ export function createMockPlatform(): Platform {
           if (minutes !== null) clock.set(new Date(clock.now().getTime() + minutes * 60_000 - 10_000))
           break
         }
+        case 'sleepTimerEnd':
+          if (audio.getState().sleepSeconds !== null) audio.setSleepTimer(70)
+          break
         case 'rate': clock.setRate(Number(value)); break
         case 'resetClock': clock.reset(); break
         case 'offline': wifi.offline = !!value; break
+        case 'battery':
+          battery = { ...battery, ...(value as Partial<FakeBattery>) }
+          device?.setBattery(battery)
+          break
         case 'sleep': ctx.window.webContents.send('display:sleep'); break
         case 'idle': ctx.setIdleSeconds(Number(value)); break
         case 'theme':

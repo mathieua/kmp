@@ -45,6 +45,7 @@
     <button data-time="18:59:50">18:59:50</button><button data-time="06:59:50">06:59:50</button>
     <button id="before-alarm">Next alarm − 10 s</button><button id="next-day">+1 day</button>
   </div>
+  <div class="row"><button id="timer-end">Sleep timer: last minute</button></div>
   <div class="row"><span class="muted">Speed</span>
     <button data-rate="0">Stop</button><button data-rate="1">1×</button><button data-rate="60">60×</button><button data-rate="600">600×</button></div>
   <div class="row"><label><input type="checkbox" id="offline"> RTC only (no network)</label></div>
@@ -58,6 +59,12 @@
   <h2>Sleep</h2>
   <div class="row"><button id="sleep">Sleep now</button>
     <span class="muted">after</span><input type="number" id="idle" min="0" style="width:64px"><span class="muted">s idle (0 = never)</span></div>
+</section>
+<section>
+  <h2>Battery</h2>
+  <!-- Not below 6: at 5 % a clock switches itself off, which would close the emulator. -->
+  <div class="row"><input type="range" id="battery" min="6" max="100"><output id="battery-out"></output></div>
+  <div class="row"><label><input type="checkbox" id="charging"> Charging</label><label><input type="checkbox" id="battery-present"> Has a battery</label></div>
 </section>
 <section>
   <h2>Device</h2>
@@ -76,18 +83,39 @@ let state = null
 // ── Audio output (the speaker) ──
 const audio = $('audio')
 let audioId = 0
+let speaker = null, loop = null   // looping sounds
+const stopLoop = () => { loop?.source.stop(); loop = null }
 emu.onAudio(c => {
   if (c.cmd === 'load') {
     audioId = c.id
+    stopLoop()
+    if (c.data) {
+      audio.pause()
+      speaker ??= new AudioContext()
+      void speaker.resume()
+      const source = speaker.createBufferSource(), gain = speaker.createGain()
+      gain.gain.value = c.volume / 100
+      // Always one of our own 16-bit mono WAVs; decodeAudioData crashes this Electron.
+      const wav = new DataView(c.data.buffer, c.data.byteOffset, c.data.byteLength)
+      const buffer = speaker.createBuffer(1, (wav.byteLength - 44) / 2, wav.getUint32(24, true))
+      const samples = buffer.getChannelData(0)
+      for (let i = 0; i < samples.length; i++) samples[i] = wav.getInt16(44 + i * 2, true) / 32768
+      source.buffer = buffer
+      source.loop = true
+      source.connect(gain).connect(speaker.destination)
+      source.start()
+      loop = { source, gain }
+      return
+    }
     audio.src = 'file://' + c.path.split('/').map(encodeURIComponent).join('/')
     audio.loop = c.loop
     audio.volume = c.volume / 100
     audio.currentTime = c.startAt
     audio.play().catch(() => {})
-  } else if (c.cmd === 'pause') audio.pause()
-  else if (c.cmd === 'resume') audio.play().catch(() => {})
-  else if (c.cmd === 'stop') { audioId = 0; audio.pause() }
-  else if (c.cmd === 'volume') audio.volume = c.volume / 100
+  } else if (c.cmd === 'pause') loop ? speaker.suspend() : audio.pause()
+  else if (c.cmd === 'resume') loop ? speaker.resume() : audio.play().catch(() => {})
+  else if (c.cmd === 'stop') { audioId = 0; stopLoop(); audio.pause() }
+  else if (c.cmd === 'volume') { if (loop) loop.gain.gain.value = c.volume / 100; audio.volume = c.volume / 100 }
 })
 audio.addEventListener('ended', () => emu.audioEvent({ type: 'ended', id: audioId }))
 audio.addEventListener('error', () => { if (audioId) emu.audioEvent({ type: 'error', id: audioId }) })
@@ -102,9 +130,13 @@ for (const b of document.querySelectorAll('[data-rate]')) b.onclick = () => emu.
 $('set-time').onclick = () => { if ($('time').value) emu.do('time', $('time').value) }
 $('real').onclick = () => emu.do('resetClock')
 $('before-alarm').onclick = () => emu.do('beforeAlarm')
+$('timer-end').onclick = () => emu.do('sleepTimerEnd')
 $('next-day').onclick = () => emu.do('nextDay')
 $('offline').onchange = e => emu.do('offline', e.target.checked)
 $('lux').oninput = e => emu.do('lux', Number(e.target.value))
+$('battery').oninput = e => emu.do('battery', { level: Number(e.target.value) })
+$('charging').onchange = e => emu.do('battery', { charging: e.target.checked })
+$('battery-present').onchange = e => emu.do('battery', { present: e.target.checked })
 $('sleep').onclick = () => emu.do('sleep')
 $('idle').onchange = e => emu.do('idle', Number(e.target.value))
 $('name').onchange = e => emu.do('theme', { childName: e.target.value })
@@ -128,6 +160,8 @@ emu.onState(s => {
   $('backlight').value = s.backlight + ' %'; $('dim').value = Math.round(s.dim * 100) + ' %'
   $('led').classList.toggle('on', s.led)
   $('offline').checked = s.offline
+  setValue('battery', s.battery.level); $('battery-out').value = s.battery.level + ' %'
+  $('charging').checked = s.battery.charging; $('battery-present').checked = s.battery.present
   setValue('idle', s.idleSeconds ?? 30)
   setValue('name', s.theme.childName); setValue('day-at', s.theme.dayAt); setValue('evening-at', s.theme.eveningAt)
   $('mood').textContent = s.theme.mood

@@ -4,8 +4,9 @@ import { usePlayback } from '../../hooks/useAudio'
 import { artworkUrl, formatTime } from '../../lib/media'
 import { hhmm, useNow } from '../../lib/clock'
 import { skinFor } from '../../themes'
-import { IconBack } from '../../components/Icons'
+import { IconBack, IconMoon } from '../../components/Icons'
 import { Next, Note, Play, Previous } from '../../themes/icons'
+import { SleepTimerButton } from '../../components/SleepTimerButton'
 import { useDrag } from '../../themes/useDrag'
 import { useLang } from '../../themes/lang'
 import { MoodFade, Screen } from './Stage'
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export function ThemedNowPlaying({ theme, mood, onNavigate, onVolume }: Props) {
-  const { say } = useLang()
+  const { lang, say } = useLang()
   const now = useNow()
   const { isPlaying, isMuted, currentTrack, position, duration, volume, togglePlayPause, next, previous, seek } = usePlayback()
   const total = duration || currentTrack?.duration || 0
@@ -44,7 +45,7 @@ export function ThemedNowPlaying({ theme, mood, onNavigate, onVolume }: Props) {
             </div>
             <div className="ts-np-main">
               <div className="ts-cover ts-np-cover" data-slot="cover" role="button" aria-label={say('Musique', 'Music')} onClick={() => onNavigate('library')}>
-                {art ? <img src={art} alt="" /> : <Note size={84} />}
+                {art ? <img src={art} alt="" /> : currentTrack?.sleep ? <IconMoon size={84} /> : <Note size={84} />}
               </div>
               <div className="ts-np-info">
                 <div className="ts-np-title">{currentTrack?.title ?? say('Pas de musique', 'No music')}</div>
@@ -67,6 +68,7 @@ export function ThemedNowPlaying({ theme, mood, onNavigate, onVolume }: Props) {
                 </button>
                 <button className="ts-btn" aria-label={say('Suivant', 'Next')} onClick={next}><Next /></button>
               </div>
+              <SleepTimerButton lang={lang} className="ts-timer" iconSize={24} />
               <button className="ts-np-volume" aria-label="Volume" onClick={onVolume}>
                 {skin.volumeIcon}
                 <skin.Volume value={isMuted ? 0 : volume / 100} />

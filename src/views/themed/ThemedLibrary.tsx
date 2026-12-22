@@ -4,7 +4,7 @@ import { Mood, Theme, Track } from '../../types'
 import { useLibraryBrowser } from '../../hooks/useLibraryBrowser'
 import { artworkUrl, firstArtwork, formatTime, Group } from '../../lib/media'
 import { OnScreenKeyboard } from '../../components/OnScreenKeyboard'
-import { IconChevronRight, IconClose, IconList, IconSearch } from '../../components/Icons'
+import { IconChevronRight, IconClose, IconList, IconMoon, IconSearch } from '../../components/Icons'
 import { Note, Play } from '../../themes/icons'
 import { MusicBar } from './MusicBar'
 import { useLang } from '../../themes/lang'
@@ -48,7 +48,7 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
     const active = player.currentTrack?.id === track.id
     return (
       <Row key={track.id} active={active} title={track.title} sub={[track.artist, track.album].filter(Boolean).join(' · ')}
-        art={<Art src={track.artwork}><Note size={24} /></Art>}
+        art={<Art src={track.artwork}>{track.sleep ? <IconMoon size={24} /> : <Note size={24} />}</Art>}
         end={active && player.isPlaying ? <Play /> : track.duration ? <span className="ts-row-end">{formatTime(track.duration)}</span> : null}
         onClick={() => lib.play(list, track)} />
     )
@@ -77,7 +77,7 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
         <div className="ts-scroll">
           {lib.views.map(p => (
             <Row key={p.id} active={lib.chosen?.id === p.id} title={p.name} sub={lib.count(p.songs.length)}
-              art={<Art src={firstArtwork(p.songs)}><Note size={24} /></Art>} end={<IconChevronRight size={26} />}
+              art={<Art src={firstArtwork(p.songs)}>{p.id === 'sleep' ? <IconMoon size={24} /> : <Note size={24} />}</Art>} end={<IconChevronRight size={26} />}
               onClick={() => lib.choosePlaylist(p.id)} />
           ))}
         </div>
@@ -92,6 +92,7 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
           {tb.id === 'search' ? <IconSearch size={26} /> : tb.label}
         </button>
       ))}
+      <button className="ts-tab" aria-label={tr('sleep')} onClick={lib.openSleep}><IconMoon size={26} /></button>
       <button className="ts-tab" aria-label={tr('playlists')} onClick={lib.openPicker}><IconList size={26} /></button>
     </div>
   )

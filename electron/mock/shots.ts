@@ -48,13 +48,13 @@ const SHOTS: Shot[] = [
 
 /**
  * [x, y, width, height] areas where the screens leave the mockups on purpose:
- * alarm, music, volume, settings, status and back are always one visible tap away.
+ * alarm, music, volume, settings, status, back and the sleep timer are always one visible tap away.
  */
 const DEPARTURES: Record<string, number[][]> = {
   'stade-clock': [[440, 385, 360, 95], [470, 15, 142, 65]],
   'eclair-clock': [[0, 385, 800, 95], [440, 15, 160, 65]],
-  'stade-nowplaying': [[40, 10, 400, 70]],
-  'eclair-nowplaying': [[20, 10, 400, 70]],
+  'stade-nowplaying': [[40, 10, 400, 70], [290, 385, 170, 80]],
+  'eclair-nowplaying': [[20, 10, 400, 70], [290, 385, 170, 80]],
 }
 
 interface Context extends RunningApp {

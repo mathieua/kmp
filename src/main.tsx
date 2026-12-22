@@ -21,12 +21,13 @@ if (!(window as any).electronAPI) {
   ;(window as any).electronAPI = {
     platform: 'darwin',
     audio: {
-      getState: () => Promise.resolve({ isPlaying: false, currentTrack: null, position: 0, duration: 0, volume: 70, queue: [], queueIndex: -1 }),
+      getState: () => Promise.resolve({ isPlaying: false, currentTrack: null, position: 0, duration: 0, volume: 70, queue: [], queueIndex: -1, sleepSeconds: null }),
       scanMedia: () => Promise.resolve([
         { id: '1', filename: 'song1.mp3', filepath: '/media/song1.mp3', title: 'Twinkle Twinkle Little Star', duration: 180 },
         { id: '2', filename: 'song2.mp3', filepath: '/media/song2.mp3', title: 'Baby Shark', duration: 120 },
         { id: '3', filename: 'song3.mp3', filepath: '/media/song3.mp3', title: 'Wheels on the Bus', duration: 200 },
       ]),
+      getSleepSounds: () => Promise.resolve([]), setSleepTimer: () => Promise.resolve(),
       play: () => Promise.resolve(), pause: () => Promise.resolve(),
       resume: () => Promise.resolve(), togglePlayPause: () => Promise.resolve(),
       stop: () => Promise.resolve(), setVolume: () => Promise.resolve(),

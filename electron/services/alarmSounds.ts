@@ -6,7 +6,7 @@ import type { Track } from './audio'
 // dir as WAV files, so they need no downloads and work even with an empty
 // music library. Each is a short pattern that ffplay loops (Track.loop).
 
-const RATE = 44100
+export const RATE = 44100
 
 export type Wave = (t: number) => number
 
@@ -28,6 +28,12 @@ export function tone(freq: number, dur: number, decay: number, harmonics = [1, 0
   }
 }
 
+/** A hammer rattling between the two bells of an old wind-up clock. */
+function bellHit(freq: number): Wave {
+  return t => Math.min(1, t / 0.001) * [[1, 1, 9], [2.76, 0.6, 14], [5.4, 0.35, 22], [8.93, 0.15, 35]]
+    .reduce((sum, [ratio, level, decay]) => sum + level * Math.exp(-decay * t) * Math.sin(2 * Math.PI * freq * ratio * t), 0)
+}
+
 /** Bird-like chirp: pitch sweeps f0 -> f1 with a little vibrato. */
 function chirp(f0: number, f1: number, dur: number): Wave {
   return t => {
@@ -38,19 +44,26 @@ function chirp(f0: number, f1: number, dur: number): Wave {
   }
 }
 
-export function render(totalSec: number, events: NoteEvent[]): Buffer {
+export const seconds = (samples: Float32Array) => samples.length / RATE
+
+/** Adds up the notes. One that rings past the end carries on at the start, so a loop has no cut. */
+export function mix(totalSec: number, events: NoteEvent[], wrap = false): Float32Array {
   const samples = new Float32Array(Math.round(totalSec * RATE))
   for (const { at, dur, wave } of events) {
     const start = Math.round(at * RATE)
     const n = Math.round(dur * RATE)
-    for (let i = 0; i < n && start + i < samples.length; i++) {
-      samples[start + i] += wave(i / RATE)
+    for (let i = 0; i < n && (wrap || start + i < samples.length); i++) {
+      samples[(start + i) % samples.length] += wave(i / RATE)
     }
   }
+  return samples
+}
 
+/** 16-bit mono WAV, scaled so the loudest sample is at `level`. */
+export function encodeWav(samples: Float32Array, level = 0.85): Buffer {
   let peak = 0
   for (const s of samples) peak = Math.max(peak, Math.abs(s))
-  const gain = peak > 0 ? 0.85 / peak : 1
+  const gain = peak > 0 ? level / peak : 1
 
   const data = Buffer.alloc(samples.length * 2)
   samples.forEach((s, i) => data.writeInt16LE(Math.round(s * gain * 32767), i * 2))
@@ -71,6 +84,14 @@ export function render(totalSec: number, events: NoteEvent[]): Buffer {
   return Buffer.concat([header, data])
 }
 
+export const render = (totalSec: number, events: NoteEvent[]): Buffer => encodeWav(mix(totalSec, events))
+
+/** Through a temporary file: losing power halfway must not leave a broken sound behind. */
+export function writeSound(filepath: string, wav: Buffer): void {
+  fs.writeFileSync(`${filepath}.tmp`, wav)
+  fs.renameSync(`${filepath}.tmp`, filepath)
+}
+
 interface SoundDef {
   id: string
   title: string
@@ -86,6 +107,35 @@ const SOUNDS: SoundDef[] = [
     title: 'Beep Beep',
     seconds: 1.8,
     events: [0, 0.2, 0.4, 0.6].map(at => ({ at, dur: 0.11, wave: tone(1000, 0.11, 0, [1, 0.3]) })),
+  },
+  {
+    id: 'bell',
+    title: 'Classic Bell',
+    seconds: 3,
+    // Two seconds of ringing, then a breath.
+    events: Array.from({ length: 44 }, (_, i) => ({ at: i / 22, dur: 0.45, wave: bellHit(i % 2 ? 1180 : 1050) })),
+  },
+  {
+    id: 'digital',
+    title: 'Digital Watch',
+    seconds: 1,
+    events: [0, 0.125, 0.25, 0.375].map(at => ({ at, dur: 0.06, wave: tone(2048, 0.06, 0, [1, 0, 0.2]) })),
+  },
+  {
+    id: 'radio',
+    title: 'Clock Radio',
+    seconds: 1,
+    // Odd harmonics give the buzz of a bedside clock radio.
+    events: [{ at: 0, dur: 0.5, wave: tone(480, 0.5, 0, [1, 0, 0.33, 0, 0.2, 0, 0.12]) }],
+  },
+  {
+    id: 'cuckoo',
+    title: 'Cuckoo Clock',
+    seconds: 3,
+    events: [0, 1.2].flatMap(at => [
+      { at, dur: 0.35, wave: tone(NOTE.G5, 0.35, 3, [1, 0.12, 0.04]) },
+      { at: at + 0.4, dur: 0.6, wave: tone(NOTE.E5, 0.6, 3, [1, 0.12, 0.04]) },
+    ]),
   },
   {
     id: 'chime',
@@ -119,7 +169,7 @@ export function ensureAlarmSounds(dir: string): Track[] {
   return SOUNDS.map(def => {
     const filepath = path.join(dir, `${def.id}.wav`)
     if (!fs.existsSync(filepath)) {
-      fs.writeFileSync(filepath, render(def.seconds, def.events))
+      writeSound(filepath, render(def.seconds, def.events))
     }
     return {
       id: `alarm-sound:${def.id}`,

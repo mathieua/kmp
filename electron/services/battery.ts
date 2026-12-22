@@ -115,11 +115,10 @@ export class BatteryService {
       // i2cget missing (dev machine) or no device: no battery on this unit.
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') this.stop()
       if (++this.failures >= MAX_FAILURES && this.status) {
-        this.status = null
         this.volts = []
         this.amps = []
         this.level = null
-        this.emit()
+        this.report(null)
       }
     }
   }
@@ -155,7 +154,7 @@ export class BatteryService {
       else if (this.state === 'charging') minutesRemaining = (((100 - this.level) / 100) * PACK_WH / power) * 60
     }
 
-    this.status = {
+    this.report({
       level: this.level,
       charging: this.state === 'charging',
       state: this.state,
@@ -164,8 +163,7 @@ export class BatteryService {
       power,
       externalPower: this.state !== 'discharging',
       minutesRemaining: minutesRemaining === null ? null : Math.round(minutesRemaining),
-    }
-    this.emit()
+    })
     this.log(v, i, voltage, current)
   }
 
@@ -189,7 +187,9 @@ export class BatteryService {
     }
   }
 
-  private emit(): void {
-    for (const cb of this.listeners) cb(this.status)
+  /** Makes `status` the current reading. The emulator calls this directly. */
+  report(status: BatteryStatus | null): void {
+    this.status = status
+    for (const cb of this.listeners) cb(status)
   }
 }

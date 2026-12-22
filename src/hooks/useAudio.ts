@@ -9,6 +9,7 @@ const initialState: PlaybackState = {
   volume: 50,
   queue: [],
   queueIndex: -1,
+  sleepSeconds: null,
 }
 
 // ── Library: scanned once, shared by every screen ──────────────────────────
@@ -66,6 +67,13 @@ export function useAudio() {
   const { tracks, isLoading, rescan } = useLibrary()
   const playTrack = useCallback((track: Track) => playback.playFrom(tracks, track), [playback.playFrom, tracks])
   return { ...playback, tracks, isLoading, rescan, playTrack }
+}
+
+/** Generated on the clock; kept out of the library so they are never picked at random. */
+export function useSleepSounds(): Track[] {
+  const [sounds, setSounds] = useState<Track[]>([])
+  useEffect(() => { window.electronAPI.audio.getSleepSounds().then(setSounds).catch(() => {}) }, [])
+  return sounds
 }
 
 /** Playlists made in the parent app. Refetched on mount so new ones show up. */

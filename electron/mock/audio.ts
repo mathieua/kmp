@@ -1,7 +1,8 @@
+import * as fs from 'fs'
 import { AudioService, Track } from '../services/audio'
 
 export type AudioCommand =
-  | { cmd: 'load'; id: number; path: string; startAt: number; loop: boolean; volume: number }
+  | { cmd: 'load'; id: number; path: string; startAt: number; loop: boolean; volume: number; data?: Buffer }
   | { cmd: 'pause' | 'resume' | 'stop' }
   | { cmd: 'volume'; volume: number }
 
@@ -27,7 +28,9 @@ export class MockAudioService extends AudioService {
     this.loaded = true
     this.output({
       cmd: 'load', id: ++this.outputId, path: track.filepath, startAt, loop: !!track.loop,
-      volume: this.state.isMuted ? 0 : this.state.volume,
+      volume: this.outputVolume(),
+      // An <audio> element pauses for a moment between rounds; decoded samples don't.
+      data: track.loop ? fs.readFileSync(track.filepath) : undefined,
     })
     this.state.isPlaying = true
     this.emit('stateChange', this.getState())
