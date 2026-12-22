@@ -115,6 +115,16 @@ Connect any device on the local network to `http://alarm-clock.local:3000/portal
 | `/portal/upload` | Upload MP3 files |
 | `/portal/sync` | Sync to USB MP3 player |
 
+## Copying songs between clocks
+
+In the portal's Library, **Copy to another clock** lets you pick songs and send them to the other
+clocks of the home. Uploading or importing a song offers the same under **Also add to**. Songs the
+other clock already has (same title and artist, or same YouTube link) are left alone.
+
+Clocks find each other by scanning the local network on port 3000, so they must be on, on the same
+WiFi and all running a version with this feature. The copy runs on the clock: the browser can be closed.
+See `electron/services/peers.ts`.
+
 ## USB Sync
 
 Plug an MP3 player into the Pi's USB port. The alarm clock UI automatically shows a **Sync** tab — tap it to see what needs to be copied and start the sync. The parent portal's Sync page offers the same functionality with additional orphan file management.
@@ -157,4 +167,6 @@ npm run emulator:compare  # headless screenshots vs the mockups, in out/emulator
 Keys: `←` previous, `Space` play/pause, `→` next, `↑`/`↓` volume, `M` knob press (mute, or snooze while the alarm rings). The control panel
 sets the time, light level, idle timeout, theme and name. The portal is at
 http://localhost:3000/portal. To use your own music: `KMP_MEDIA_DIR=/path/to/folder npm run emulator`.
+To try copying between two clocks, start a second emulator with its own `KMP_PORT`, `KMP_DATA_DIR` and
+`KMP_MEDIA_DIR`, and give both `KMP_PEERS=127.0.0.1:3000,127.0.0.1:<other port>`.
 Power off, restart, rename and WiFi changes are simulated. State is kept in `.emulator/`.

@@ -6,6 +6,8 @@ interface Props {
   item: MediaItem
   onDelete: (id: number) => void
   onUpdate: (id: number, patch: Partial<Pick<MediaItem, 'title' | 'artist' | 'category'>>) => void
+  /** Set while choosing several songs: tapping the row picks it. */
+  selection?: { isSelected: boolean; onToggle: () => void }
 }
 
 function formatDuration(s: number): string {
@@ -15,7 +17,7 @@ function formatDuration(s: number): string {
   return `${m}:${String(sec).padStart(2, '0')}`
 }
 
-export function TrackCard({ item, onDelete, onUpdate }: Props) {
+export function TrackCard({ item, onDelete, onUpdate, selection }: Props) {
   const [editing, setEditing] = useState(false)
   const [audioEl] = useState(() => typeof Audio !== 'undefined' ? new Audio() : null)
   const [playing, setPlaying] = useState(false)
@@ -47,8 +49,8 @@ export function TrackCard({ item, onDelete, onUpdate }: Props) {
     ? item.thumbnail_url.startsWith('/') ? item.thumbnail_url : `/media/.thumbnails/${item.thumbnail_url}`
     : null
 
-  return (
-    <div style={styles.card}>
+  const details = (
+    <>
       <div style={{ ...styles.thumb, background: thumbnailSrc ? 'transparent' : categoryColor(item.category) }}>
         {thumbnailSrc
           ? <img src={thumbnailSrc} alt="" style={styles.thumbImg} />
@@ -59,6 +61,21 @@ export function TrackCard({ item, onDelete, onUpdate }: Props) {
         <div style={styles.title}>{item.title}</div>
         <div style={styles.meta}>{item.artist} · {formatDuration(item.duration_seconds)}</div>
       </div>
+    </>
+  )
+
+  if (selection) {
+    return (
+      <label style={{ ...styles.card, cursor: 'pointer' }}>
+        <input type="checkbox" checked={selection.isSelected} onChange={selection.onToggle} style={styles.checkbox} />
+        {details}
+      </label>
+    )
+  }
+
+  return (
+    <div style={styles.card}>
+      {details}
       <div style={styles.actions}>
         {item.source_url && <span style={styles.ytBadge}>YT</span>}
         <button onClick={togglePlay} style={styles.btn} title={playing ? 'Pause' : 'Play'}>
@@ -89,6 +106,7 @@ function categoryColor(cat: string): string {
 
 const styles: Record<string, React.CSSProperties> = {
   card: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid #313244' },
+  checkbox: { accentColor: '#cba6f7', width: 18, height: 18, flexShrink: 0 },
   thumb: { width: 44, height: 44, borderRadius: 6, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbImg: { width: '100%', height: '100%', objectFit: 'cover' },
   thumbInitial: { fontSize: 18, color: '#cdd6f4', fontWeight: 700 },

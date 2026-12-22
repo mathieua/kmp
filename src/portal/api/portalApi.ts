@@ -1,4 +1,4 @@
-import type { MediaItem, ImportJob, YoutubePrefetch, UsbDevice, SyncDiff, UpdateStatus, ThemeSettings, ThemeStatus } from '../types/portal.types'
+import type { MediaItem, ImportJob, YoutubePrefetch, UsbDevice, SyncDiff, UpdateStatus, ThemeSettings, ThemeStatus, PeerDevice, CopyJob, UploadedItem } from '../types/portal.types'
 
 const BASE = '/api/portal'
 
@@ -53,6 +53,20 @@ export const portalApi = {
   getArtists: (category?: string) =>
     fetch(`${BASE}/artists${qs({ category })}`).then(r => json<{ artist: string; count: number }[]>(r)),
 
+  // Other clocks on the home network
+  getDevices: (refresh: boolean) =>
+    fetch(`${BASE}/devices${refresh ? '?refresh=1' : ''}`).then(r => json<PeerDevice[]>(r)),
+
+  startCopy: (mediaIds: number[], deviceIds: string[]) =>
+    fetch(`${BASE}/devices/copy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mediaIds, deviceIds }),
+    }).then(r => json<CopyJob>(r)),
+
+  getCopyJob: (id: string) =>
+    fetch(`${BASE}/devices/copy/${id}`).then(r => json<CopyJob>(r)),
+
   // YouTube import
   prefetch: (url: string) =>
     fetch(`${BASE}/youtube/prefetch`, {
@@ -61,7 +75,7 @@ export const portalApi = {
       body: JSON.stringify({ url }),
     }).then(r => json<YoutubePrefetch>(r)),
 
-  startImport: (params: { url: string; title: string; artist: string; category: string }) =>
+  startImport: (params: { url: string; title: string; artist: string; category: string; copyTo: string[] }) =>
     fetch(`${BASE}/youtube/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,7 +109,7 @@ export const portalApi = {
   uploadXhr: (
     formData: FormData,
     onProgress: (percent: number) => void,
-  ): Promise<MediaItem> =>
+  ): Promise<UploadedItem> =>
     new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       xhr.open('POST', `${BASE}/upload`)
@@ -104,7 +118,7 @@ export const portalApi = {
       }
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(JSON.parse(xhr.responseText) as MediaItem)
+          resolve(JSON.parse(xhr.responseText) as UploadedItem)
         } else {
           reject(new Error(xhr.responseText || `HTTP ${xhr.status}`))
         }

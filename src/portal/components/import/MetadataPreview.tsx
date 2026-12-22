@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { YoutubePrefetch, Category } from '../../types/portal.types'
+import { DevicePicker } from '../devices/DevicePicker'
 
 interface Props {
   data: YoutubePrefetch
   sourceUrl: string
-  onImport: (params: { url: string; title: string; artist: string; category: Category }) => void
+  onImport: (params: { url: string; title: string; artist: string; category: Category; copyTo: string[] }) => void
   onCancel: () => void
 }
 
@@ -20,10 +21,11 @@ export function MetadataPreview({ data, sourceUrl, onImport, onCancel }: Props) 
   const [title, setTitle] = useState(data.title)
   const [artist, setArtist] = useState(data.artist)
   const [category, setCategory] = useState<Category>('music')
+  const [copyTo, setCopyTo] = useState<string[]>([])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    onImport({ url: sourceUrl, title, artist, category })
+    onImport({ url: sourceUrl, title, artist, category, copyTo })
   }
 
   return (
@@ -46,6 +48,7 @@ export function MetadataPreview({ data, sourceUrl, onImport, onCancel }: Props) 
             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
+        <DevicePicker label="Also add to" selected={copyTo} onChange={setCopyTo} />
         <div style={styles.actions}>
           <button type="button" onClick={onCancel} style={styles.cancelBtn}>Cancel</button>
           <button type="submit" style={styles.importBtn}>Import</button>

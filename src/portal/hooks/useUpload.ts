@@ -1,11 +1,13 @@
 import { useState, useCallback } from 'react'
-import type { MediaItem, Category } from '../types/portal.types'
+import type { UploadedItem, Category } from '../types/portal.types'
 import { portalApi } from '../api/portalApi'
 
 interface UploadMeta {
   title: string
   artist: string
   category: Category
+  /** Ids of other clocks to copy it to */
+  copyTo: string[]
 }
 
 export function useUpload() {
@@ -13,7 +15,7 @@ export function useUpload() {
   const [isUploading, setIsUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const upload = useCallback(async (file: File, meta: UploadMeta): Promise<MediaItem> => {
+  const upload = useCallback(async (file: File, meta: UploadMeta): Promise<UploadedItem> => {
     setIsUploading(true)
     setProgress(0)
     setError(null)
@@ -23,6 +25,7 @@ export function useUpload() {
     formData.append('title', meta.title)
     formData.append('artist', meta.artist)
     formData.append('category', meta.category)
+    formData.append('copyTo', JSON.stringify(meta.copyTo))
 
     try {
       const item = await portalApi.uploadXhr(formData, setProgress)

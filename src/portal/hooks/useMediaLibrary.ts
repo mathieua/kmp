@@ -25,6 +25,8 @@ export function useMediaLibrary() {
 
   // Auto-refresh when a new track is imported
   useWebSocket('download_complete', () => { refresh() })
+  // …or arrives from another clock
+  useWebSocket('media_added', () => { refresh() })
 
   const items = allItems.filter(item => {
     if (activeCategory !== 'all' && item.category !== activeCategory) return false

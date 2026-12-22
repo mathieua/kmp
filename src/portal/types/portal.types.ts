@@ -29,6 +29,33 @@ export interface YoutubePrefetch {
   thumbnailUrl: string | null
 }
 
+/** Another clock on the home network. */
+export interface PeerDevice {
+  id: string
+  name: string
+  hostname: string
+}
+
+export interface CopyTarget {
+  deviceId: string
+  name: string
+  status: 'waiting' | 'copying' | 'done' | 'error'
+  copied: number
+  skipped: number
+  failed: number
+  error: string | null
+}
+
+export interface CopyJob {
+  id: string
+  total: number
+  done: boolean
+  targets: CopyTarget[]
+}
+
+/** A new song, and the job copying it to other clocks if that was asked. */
+export type UploadedItem = MediaItem & { copyJobId: string | null }
+
 export interface UsbDevice {
   mountPath: string
   label: string

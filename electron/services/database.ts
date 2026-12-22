@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import * as path from 'path'
 import * as fs from 'fs'
 import * as os from 'os'
+import { randomUUID } from 'crypto'
 
 export interface Alarm {
   /** 1 = Monday to Friday, 2 = weekend. Both always exist. */
@@ -287,6 +288,13 @@ function getSetting(key: string): string | undefined {
 
 function setSetting(key: string, value: string): void {
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+}
+
+/** Identifies this clock to the others; made up once, survives a rename. */
+export function getDeviceId(): string {
+  let id = getSetting('device_id')
+  if (!id) setSetting('device_id', id = randomUUID())
+  return id
 }
 
 /** Volume the clock starts at, and the loudest the alarm fades up to (0-100). */

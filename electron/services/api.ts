@@ -10,6 +10,7 @@ import { promisify } from 'util'
 import { WifiService, buildSetupPageHtml } from './wifi'
 import { UpdateService } from './updater'
 import { ThemeService } from './theme'
+import { PeerService, parseDeviceIds } from './peers'
 import {
   initDatabase,
   getMediaItems,
@@ -172,6 +173,10 @@ export function createApiService(
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, version: updater.getVersion() })
   })
+
+  // Copying songs to and from the other clocks of the home
+  const peers = new PeerService(mediaDir, mediaItem => broadcast('media_added', { mediaItem }))
+  peers.registerRoutes(app)
 
   // Serve portal static files
   const portalDist = path.join(__dirname, '../../portal')
@@ -351,6 +356,8 @@ export function createApiService(
     const { url, title, artist, category } = req.body as {
       url: string; title: string; artist: string; category: Category
     }
+    // Other clocks to copy the song to once it is here
+    const copyTo = parseDeviceIds(req.body.copyTo)
     if (!url || !title || !artist || !category) {
       return res.status(400).json({ error: 'url, title, artist, category are required' })
     }
@@ -361,7 +368,8 @@ export function createApiService(
     const job = createImportJob(url)
     res.status(202).json({ jobId: job.id })
 
-    ytdlpQueue.push(() => runYtdlpJob(job.id, url, title, artist, category, mediaDir, thumbnailDir))
+    ytdlpQueue.push(() => runYtdlpJob(job.id, url, title, artist, category, mediaDir, thumbnailDir,
+      item => peers.startCopy([item.id], copyTo)?.id ?? null))
     runNextYtdlp()
   })
 
@@ -413,7 +421,8 @@ export function createApiService(
       thumbnail_url: null,
       source_url: null,
     })
-    res.status(201).json(item)
+    const copyJob = peers.startCopy([item.id], parseDeviceIds(req.body.copyTo))
+    res.status(201).json({ ...item, copyJobId: copyJob?.id ?? null })
   })
 
   // ---- USB Sync endpoints ----
@@ -642,7 +651,9 @@ function runYtdlpJob(
   artist: string,
   category: Category,
   mediaDir: string,
-  thumbnailDir: string
+  thumbnailDir: string,
+  /** Starts copying to the other clocks; returns the copy job's id, if any. */
+  copyToOthers: (item: MediaItem) => string | null
 ): void {
   updateImportJob(jobId, { status: 'downloading', progress_percent: 0 })
   broadcast('download_progress', { jobId, percent: 0, status: 'downloading' })
@@ -735,7 +746,7 @@ function runYtdlpJob(
       })
 
       updateImportJob(jobId, { status: 'complete', progress_percent: 100, media_item_id: mediaItem.id })
-      broadcast('download_complete', { jobId, mediaItem })
+      broadcast('download_complete', { jobId, mediaItem, copyJobId: copyToOthers(mediaItem) })
     } catch (err: unknown) {
       console.error('[yt-dlp] post-process error:', err)
       updateImportJob(jobId, { status: 'error', error_message: (err as Error).message })
