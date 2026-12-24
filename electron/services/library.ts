@@ -3,6 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import type { AudioService, Track } from './audio'
 import { getMediaItems, getTrackMeta, upsertTrackMeta } from './database'
+import { UNKNOWN_ARTIST } from './mediaScan'
 
 interface Probed {
   duration: number
@@ -11,7 +12,7 @@ interface Probed {
 }
 
 /** Reads duration + artist/album tags with ffprobe (ships with ffmpeg, like ffplay). */
-function probe(filepath: string): Promise<Probed | null> {
+export function probe(filepath: string): Promise<Probed | null> {
   return new Promise(resolve => {
     const proc = spawn('ffprobe', ['-v', 'quiet', '-print_format', 'json', '-show_format', filepath])
     let out = ''
@@ -63,7 +64,8 @@ export class LibraryService {
       const artwork = dbItem.thumbnail_url
         ? path.join(this.mediaDir, dbItem.thumbnail_url.replace(/^\/media\//, ''))
         : track.artwork
-      return { ...track, title: dbItem.title, artist: dbItem.artist || undefined, artwork }
+      const artist = dbItem.artist === UNKNOWN_ARTIST ? undefined : dbItem.artist || undefined
+      return { ...track, title: dbItem.title, artist, artwork }
     })
 
     // Probe with a small worker pool — one ffprobe spawn per file is slow on a Pi.

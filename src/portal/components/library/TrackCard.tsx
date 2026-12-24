@@ -28,10 +28,7 @@ export function TrackCard({ item, onDelete, onUpdate, selection }: Props) {
       audioEl.pause()
       setPlaying(false)
     } else {
-      const filename = item.file_path.split('/').pop() ?? ''
-      const category = item.category
-      const artist = item.artist
-      audioEl.src = `/media/${category}/${encodeURIComponent(artist)}/${encodeURIComponent(filename)}`
+      audioEl.src = `/api/portal/media/${item.id}/file`
       audioEl.play().catch(console.error)
       audioEl.onended = () => setPlaying(false)
       setPlaying(true)
