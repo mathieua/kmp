@@ -18,7 +18,6 @@ import {
   insertMediaItem,
   updateMediaItem,
   deleteMediaItem,
-  mediaItemExistsByPath,
   getCategories,
   getArtists,
   createImportJob,
@@ -28,6 +27,7 @@ import {
   MediaItem,
   getPlaylists, getPlaylist, createPlaylist, renamePlaylist, deletePlaylist, setPlaylistItems,
 } from './database'
+import { syncMediaItems } from './mediaScan'
 
 const execAsync = promisify(exec)
 
@@ -56,40 +56,6 @@ function slugify(str: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-}
-
-// ---- Media directory scan ----
-
-async function scanMediaDir(mediaDir: string): Promise<void> {
-  for (const category of CATEGORIES) {
-    const catDir = path.join(mediaDir, category)
-    if (!fs.existsSync(catDir)) continue
-
-    const artists = await fsPromises.readdir(catDir)
-    for (const artist of artists) {
-      const artistDir = path.join(catDir, artist)
-      const stat = await fsPromises.stat(artistDir)
-      if (!stat.isDirectory()) continue
-
-      const files = await fsPromises.readdir(artistDir)
-      for (const file of files) {
-        if (!file.endsWith('.mp3')) continue
-        const filePath = path.join(artistDir, file)
-        if (!mediaItemExistsByPath(filePath)) {
-          const title = file.replace(/\.mp3$/, '').replace(/-/g, ' ')
-          insertMediaItem({
-            title,
-            artist,
-            category,
-            duration_seconds: 0,
-            file_path: filePath,
-            thumbnail_url: null,
-            source_url: null,
-          })
-        }
-      }
-    }
-  }
 }
 
 // ---- yt-dlp queue ----
@@ -163,7 +129,7 @@ export function createApiService(
   fs.mkdirSync(thumbnailDir, { recursive: true })
 
   initDatabase(dataDir, path.join(__dirname, '../../../migrations'))
-  scanMediaDir(mediaDir).catch(console.error)
+  syncMediaItems(mediaDir).catch(console.error)
 
   const app = express()
   app.use(express.json())
@@ -238,6 +204,15 @@ export function createApiService(
     const item = getMediaItem(Number(req.params.id))
     if (!item) return res.status(404).json({ error: 'Not found' })
     res.json(item)
+  })
+
+  // By id, as a song can be anywhere in the media folder
+  app.get('/api/portal/media/:id/file', (req: Request, res: Response) => {
+    const item = getMediaItem(Number(req.params.id))
+    if (!item) return res.status(404).json({ error: 'Not found' })
+    res.sendFile(path.resolve(item.file_path), { dotfiles: 'allow' }, err => {
+      if (err && !res.headersSent) res.status(404).json({ error: 'Not found' })
+    })
   })
 
   app.delete('/api/portal/media/:id', async (req: Request, res: Response) => {

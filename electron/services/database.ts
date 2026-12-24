@@ -194,7 +194,11 @@ export function updateMediaItem(id: number, patch: Partial<Pick<MediaItem, 'titl
 }
 
 export function deleteMediaItem(id: number): void {
-  db.prepare('DELETE FROM media_items WHERE id = ?').run(id)
+  db.transaction(() => {
+    // An import job still pointing at the song would block its deletion.
+    db.prepare('UPDATE import_jobs SET media_item_id = NULL WHERE media_item_id = ?').run(id)
+    db.prepare('DELETE FROM media_items WHERE id = ?').run(id)
+  })()
 }
 
 export function mediaItemExistsByPath(filePath: string): boolean {

@@ -18,6 +18,9 @@ const WARM_DELAY_MS = 350       // amp already on — only covers the stream-vol
 const NO_AMP_DELAY_MS = 250     // no I2S amp on this unit
 const STREAM_LOOKUP_TIMEOUT_MS = 3000
 
+/** What counts as a song in the media folder. */
+export const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.ogg', '.wav', '.flac']
+
 /** Set by itself when a sleep sound starts, as those never end. */
 const SLEEP_TIMER_MINUTES = 30
 const SLEEP_FADE_SECONDS = 60
@@ -95,7 +98,6 @@ export class AudioService extends EventEmitter {
 
   async scanMedia(): Promise<Track[]> {
     const tracks: Track[] = []
-    const audioExtensions = ['.mp3', '.m4a', '.ogg', '.wav', '.flac']
     const imageExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
 
     const scanDir = (dir: string) => {
@@ -111,7 +113,7 @@ export class AudioService extends EventEmitter {
         const fullPath = path.join(dir, entry.name)
         if (entry.isDirectory()) {
           scanDir(fullPath)
-        } else if (audioExtensions.includes(path.extname(entry.name).toLowerCase())) {
+        } else if (AUDIO_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())) {
           const filename = entry.name
           const title = path.basename(filename, path.extname(filename))
 
