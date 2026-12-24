@@ -25,11 +25,6 @@ export function moodVars(theme: Theme, mood: Mood): React.CSSProperties {
 export const withName = (text: string, name: string): string =>
   name ? text.replace('{name}', () => name) : text.replace(/,?\s*\{name\}/, '')
 
-export function greeting(theme: Theme, mood: Mood, name: string): string {
-  const text = (mood === 'evening' && theme.copy.greetingEvening) || theme.copy.greeting
-  return withName(text, name)
-}
-
 const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
