@@ -3,6 +3,8 @@ import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
 import { OnScreenKeyboard } from '../components/OnScreenKeyboard'
 import { IconWifi, IconCheck } from '../components/Icons'
+import { PhoneSetup } from '../components/PhoneSetup'
+import { usePhoneSetup } from '../hooks/usePhoneSetup'
 import { bars, useWifiPicker } from '../hooks/useWifiPicker'
 
 interface WifiSettingsProps {
@@ -10,12 +12,14 @@ interface WifiSettingsProps {
   lang: Lang
   onBack: () => void
   onNavigate: (r: Route) => void
+  onKeepAwake: (awake: boolean) => void
 }
 
 // Change the network from Settings. Unlike first-time setup this connects in
 // place — no hotspot teardown and no reboot.
-export function WifiSettings({ palette, lang, onBack, onNavigate }: WifiSettingsProps) {
+export function WifiSettings({ palette, lang, onBack, onNavigate, onKeepAwake }: WifiSettingsProps) {
   const { current, step, setStep, networks, scanning, scan, selected, password, setPassword, connect, pick, retry } = useWifiPicker()
+  const phone = usePhoneSetup(onKeepAwake)
 
   const shell = (children: React.ReactNode) => (
     <div style={{
@@ -37,6 +41,15 @@ export function WifiSettings({ palette, lang, onBack, onNavigate }: WifiSettings
       background: '#fff', color: palette.accentPlay, fontWeight: 800, fontSize: 'var(--fs-body)',
     }}>{label}</button>
   )
+
+  if (phone.view !== 'off') {
+    return shell(
+      <>
+        <ScreenHeader title={t(lang, 'wifi')} onBack={phone.close} />
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', color: '#fff' }}><PhoneSetup phone={phone} lang={lang} /></div>
+      </>
+    )
+  }
 
   if (step === 'password' && selected) {
     return shell(
@@ -97,7 +110,10 @@ export function WifiSettings({ palette, lang, onBack, onNavigate }: WifiSettings
             {net.inUse && <IconCheck size="var(--icon)" stroke="#fff" />}
           </button>
         ))}
-        <div style={{ alignSelf: 'center', marginTop: 'var(--gap-xs)' }}>{pill(t(lang, 'rescan'), scan)}</div>
+        <div style={{ alignSelf: 'center', marginTop: 'var(--gap-xs)', display: 'flex', gap: 'var(--gap-sm)' }}>
+          {pill(t(lang, 'phoneSetup'), phone.open)}
+          {pill(t(lang, 'rescan'), scan)}
+        </div>
       </div>
     </>
   )

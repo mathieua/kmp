@@ -217,6 +217,11 @@ sudo hwclock --systohc   # Write system time to RTC
 sudo hwclock --hctosys   # Read RTC back to system (on boot)
 ```
 
+### WiFi drops
+The app reconnects by itself and notes each drop, with the system's messages, in
+`/opt/kmp/data/wifi.log` (the system journal is lost at each restart). To choose another network
+from a phone: Settings → WiFi → Set up from phone. Tests: `npm run build && node --test scripts/wifi.test.js`.
+
 ### Boot logs and splash screen
 Boot logs are hidden behind the KMP logo by `scripts/install-quiet-boot.sh`. They are still
 recorded: `journalctl -b`. To add it to a clock that is already set up:

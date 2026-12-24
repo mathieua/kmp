@@ -3,6 +3,8 @@ import type { Route, AppSettings } from '../../App'
 import { Mood, Theme } from '../../types'
 import { useBattery, useWifiConnection } from '../../hooks/useStatus'
 import { bars, useWifiPicker } from '../../hooks/useWifiPicker'
+import { usePhoneSetup } from '../../hooks/usePhoneSetup'
+import { PhoneSetup } from '../../components/PhoneSetup'
 import { dimOptions, useDefaultVolume, type ThemePicker } from '../Settings'
 import { useRename } from '../Onboarding'
 import { formatDuration } from '../BatterySettings'
@@ -114,10 +116,19 @@ export function ThemedSettings({ theme, mood, childName, themePicker, settings, 
   )
 }
 
-export function ThemedWifi({ theme, mood, onBack }: Look & { onBack: () => void }) {
+export function ThemedWifi({ theme, mood, onBack, onKeepAwake }: Look & { onBack: () => void; onKeepAwake: (awake: boolean) => void }) {
   const { lang, tr, say } = useLang()
   const wifi = useWifiPicker()
   const { selected, step } = wifi
+  const phone = usePhoneSetup(onKeepAwake)
+
+  if (phone.view !== 'off') {
+    return (
+      <Panel theme={theme} mood={mood} onBack={phone.close} head={tr('phoneSetup')}>
+        <PhoneSetup phone={phone} lang={lang} />
+      </Panel>
+    )
+  }
 
   if (step === 'password' && selected) {
     return (
@@ -146,7 +157,10 @@ export function ThemedWifi({ theme, mood, onBack }: Look & { onBack: () => void 
     <Panel theme={theme} mood={mood} onBack={onBack} head={
       <>
         <div className="ts-panel-title">{tr('wifi')}</div>
-        <div className="ts-tabs"><button className="ts-tab" onClick={wifi.scan}>{tr(wifi.scanning ? 'scanning' : 'rescan')}</button></div>
+        <div className="ts-tabs">
+          <button className="ts-tab" onClick={phone.open}>{tr('phoneSetup')}</button>
+          <button className="ts-tab" onClick={wifi.scan}>{tr(wifi.scanning ? 'scanning' : 'rescan')}</button>
+        </div>
       </>
     }>
       <div className="ts-scroll">

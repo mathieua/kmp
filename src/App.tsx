@@ -88,6 +88,8 @@ export const STRINGS = {
     wifi: 'WiFi', connectedTo: 'Connected to', notConnected: 'Not connected', changeNetwork: 'Change network',
     scanning: 'Scanning…', noNetworks: 'No networks found', rescan: 'Scan again',
     wifiPassword: 'Password', connecting: 'Connecting…', connectFailed: 'Could not connect. Check the password.', tryAgain: 'Try again',
+    phoneSetup: 'Set up from phone', openingHotspot: 'Opening the clock\'s WiFi…', hotspotFailed: 'Could not open the clock\'s WiFi.',
+    scanToJoin: 'Scan to join', thenOpen: 'Then scan to open',
     defaultVolume: 'Default volume',
     defaultVolumeHint: 'Starting volume, and the loudest the alarm gets',
     sound: 'Alarm sound', randomSong: 'Random song', alarmSounds: 'Alarm sounds',
@@ -126,6 +128,8 @@ export const STRINGS = {
     wifi: 'WiFi', connectedTo: 'Connecté à', notConnected: 'Non connecté', changeNetwork: 'Changer de réseau',
     scanning: 'Recherche…', noNetworks: 'Aucun réseau trouvé', rescan: 'Rechercher',
     wifiPassword: 'Mot de passe', connecting: 'Connexion…', connectFailed: 'Connexion impossible. Vérifiez le mot de passe.', tryAgain: 'Réessayer',
+    phoneSetup: 'Régler avec un téléphone', openingHotspot: 'Ouverture du WiFi de l\'horloge…', hotspotFailed: 'Impossible d\'ouvrir le WiFi de l\'horloge.',
+    scanToJoin: 'Scannez pour rejoindre', thenOpen: 'Puis scannez pour ouvrir',
     defaultVolume: 'Volume par défaut',
     defaultVolumeHint: 'Volume de départ, et le maximum de l\'alarme',
     sound: 'Son de l\'alarme', randomSong: 'Chanson au hasard', alarmSounds: 'Sons d\'alarme',
@@ -204,6 +208,7 @@ function App() {
   const [route, setRoute] = useState<Route>('clock')
   const [settings, setSettingsState] = useState<AppSettings>(loadSettings)
   const [dimmed, setDimmed] = useState(false)
+  const [keepAwake, setKeepAwake] = useState(false)
   const [wifiApMode, setWifiApMode] = useState(false)
   const [onboarded, setOnboarded] = useState<boolean | null>(null)
   const [renameRequested, setRenameRequested] = useState(false)
@@ -307,7 +312,7 @@ function App() {
   useEffect(() => {
     const { dimSeconds } = settings
     if (isFiring) { setDimmed(false); return }   // never asleep while ringing
-    if (!dimSeconds) return
+    if (!dimSeconds || keepAwake) return
 
     const reset = () => {
       if (dimTimerRef.current) clearTimeout(dimTimerRef.current)
@@ -321,7 +326,7 @@ function App() {
       if (dimTimerRef.current) clearTimeout(dimTimerRef.current)
       events.forEach(e => window.removeEventListener(e, reset))
     }
-  }, [settings.dimSeconds, dimmed, route, isFiring, buttonPresses])
+  }, [settings.dimSeconds, dimmed, route, isFiring, buttonPresses, keepAwake])
 
   // Skip+previous hold on the device, and shutdowns/restarts started from
   // either place (the main process announces them before going down).
@@ -373,23 +378,49 @@ function App() {
   // Wait for the theme so the first paint isn't the wrong look.
   if (!themeState) return <Stage>{null}</Stage>
 
-  if (wifiApMode) {
-    return <Stage><WifiSetup /></Stage>
-  }
-
-  if (onboarded === false) {
-    return <Stage><Onboarding onDone={() => setOnboarded(true)} /></Stage>
-  }
-
   const themeStyle = theme
     ? { ...moodVars(theme, mood), '--overlay': theme.sleep.ground, fontFamily: 'var(--body)' } as React.CSSProperties
     : undefined
+
+  // Over every screen, also the setup ones: it has to be possible to stop it.
+  const alarmOverlay = ringing && (theme ? (
+    <div style={{ ...themeStyle, position: 'absolute', inset: 0, zIndex: 200 }}>
+      <ThemedPart lang={lang}>
+        <ThemedAlarm theme={theme} mood={mood} childName={themeState.childName} alarm={ringing} onSnooze={snooze} onDismiss={dismiss} />
+      </ThemedPart>
+    </div>
+  ) : (
+    <div className="alarm-overlay">
+      <div className="alarm-overlay-time">
+        {ringing.time}
+      </div>
+      <div className="alarm-overlay-label">Wake Up! ☀️</div>
+      <div className="alarm-overlay-actions">
+        <button className="alarm-overlay-btn alarm-overlay-btn--snooze" onClick={snooze}>
+          <span>Snooze</span>
+          <span className="alarm-overlay-btn-sub">5 minutes</span>
+        </button>
+        <button className="alarm-overlay-btn alarm-overlay-btn--dismiss" onClick={dismiss}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  ))
+
+  if (wifiApMode) {
+    return <Stage><WifiSetup />{alarmOverlay}</Stage>
+  }
+
+  if (onboarded === false) {
+    return <Stage><Onboarding onDone={() => setOnboarded(true)} />{alarmOverlay}</Stage>
+  }
 
   if (renameRequested && theme) {
     const close = () => setRenameRequested(false)
     return (
       <Stage style={themeStyle}>
         <ThemedPart lang={lang}><ThemedRename theme={theme} mood={mood} onDone={close} onBack={close} /></ThemedPart>
+        {alarmOverlay}
       </Stage>
     )
   }
@@ -401,6 +432,7 @@ function App() {
           onDone={() => setRenameRequested(false)}
           onCancel={() => setRenameRequested(false)}
         />
+        {alarmOverlay}
       </Stage>
     )
   }
@@ -434,7 +466,7 @@ function App() {
               onBack={() => navigate(returnRoute)} onRenameDevice={() => setRenameRequested(true)} onPower={action => setPower({ mode: 'confirm', action })} />
           )}
           {route === 'name' && <ThemedName theme={theme} mood={mood} childName={themeState.childName} onBack={() => navigate('settings')} />}
-          {route === 'wifi' && <ThemedWifi theme={theme} mood={mood} onBack={() => navigate('settings')} />}
+          {route === 'wifi' && <ThemedWifi theme={theme} mood={mood} onKeepAwake={setKeepAwake} onBack={() => navigate('settings')} />}
           {route === 'battery' && <ThemedBattery theme={theme} mood={mood} onBack={() => navigate('settings')} />}
         </ThemedPart>
       ) : (
@@ -473,6 +505,7 @@ function App() {
           )}
           {route === 'wifi' && (
             <WifiSettings
+              onKeepAwake={setKeepAwake}
               palette={palette}
               lang={lang}
               onBack={() => navigate('settings')}
@@ -509,31 +542,7 @@ function App() {
         </div>
       )}
 
-      {/* Alarm fired overlay */}
-      {ringing && theme && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 200 }}>
-          <ThemedPart lang={lang}>
-            <ThemedAlarm theme={theme} mood={mood} childName={themeState.childName} alarm={ringing} onSnooze={snooze} onDismiss={dismiss} />
-          </ThemedPart>
-        </div>
-      )}
-      {ringing && !theme && (
-        <div className="alarm-overlay">
-          <div className="alarm-overlay-time">
-            {ringing.time}
-          </div>
-          <div className="alarm-overlay-label">Wake Up! ☀️</div>
-          <div className="alarm-overlay-actions">
-            <button className="alarm-overlay-btn alarm-overlay-btn--snooze" onClick={snooze}>
-              <span>Snooze</span>
-              <span className="alarm-overlay-btn-sub">5 minutes</span>
-            </button>
-            <button className="alarm-overlay-btn alarm-overlay-btn--dismiss" onClick={dismiss}>
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+      {alarmOverlay}
 
       {power && (
         <PowerOverlay state={power} lang={lang} onConfirm={confirmPower} onCancel={() => setPower(null)} />

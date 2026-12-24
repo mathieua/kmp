@@ -123,6 +123,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getConnection: () => ipcRenderer.invoke('wifi:getConnection'),
     switchNetwork: (ssid: string, password: string) => ipcRenderer.invoke('wifi:switchNetwork', ssid, password),
     connect: (ssid: string, password: string) => ipcRenderer.invoke('wifi:connect', ssid, password),
+    openPhoneSetup: () => ipcRenderer.invoke('wifi:openPhoneSetup'),
+    closePhoneSetup: () => ipcRenderer.invoke('wifi:closePhoneSetup'),
     onConnected: (callback: () => void) => {
       const listener = () => callback()
       ipcRenderer.on('wifi:connected', listener)

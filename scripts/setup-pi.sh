@@ -217,6 +217,8 @@ fi
 
 # Step 15: Install WiFi provisioning service
 print_step "Installing WiFi provisioning service..."
+# Power saving makes a weak WiFi connection drop more easily.
+printf '[connection]\nwifi.powersave=2\n' | sudo tee /etc/NetworkManager/conf.d/kmp-wifi-powersave.conf > /dev/null
 
 # Allow the pi user to run nmcli, reboot, and the hostname-rename script
 # without a password. nmcli is needed to connect to WiFi and tear down the
