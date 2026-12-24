@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=KMP
+Description=KMP logo on black, shown until the app starts
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kmp
+ScriptFile=/usr/share/plymouth/themes/kmp/kmp.script

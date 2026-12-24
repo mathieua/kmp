@@ -1,0 +1,26 @@
+# KMP boot splash: the logo, centred on black, gently pulsing.
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+width = Window.GetWidth();
+height = Window.GetHeight();
+
+# The clocks are landscape. A portrait screen here is a panel that only the
+# app's X session rotates, so use a logo turned to match. Panels whose driver
+# reports its orientation are already rotated by Plymouth and look landscape.
+file = "logo.png";
+if (width < height)
+  file = "logo-portrait.png";
+
+logo.image = Image(file);
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(Window.GetX() + width / 2 - logo.image.GetWidth() / 2,
+                        Window.GetY() + height / 2 - logo.image.GetHeight() / 2, 1);
+
+tick = 0;
+fun refresh() {
+  # Runs about 50 times a second: one pulse every 3 seconds.
+  tick = tick + 1;
+  logo.sprite.SetOpacity(0.8 + 0.2 * Math.Cos(tick * 0.042));
+}
+Plymouth.SetRefreshFunction(refresh);
