@@ -201,7 +201,7 @@ if ! grep -q "startx" ~/.bashrc; then
 
 # Auto-start X11 on login (only on tty1)
 if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-    startx
+    startx > ~/.startx.log 2>&1
 fi
 EOF
 fi
@@ -239,10 +239,18 @@ if [ -f ~/alarm-clock/scripts/wifi-check.service ]; then
     sudo systemctl enable wifi-check.service
     echo "wifi-check.service enabled."
 else
-    print_warning "~/alarm-clock not deployed yet — deploy the app, then re-run this script to enable wifi-check.service"
+    print_warning "~/alarm-clock not deployed yet — deploy the app, then re-run this script to enable wifi-check.service and the boot splash"
 fi
 
-# Step 16: Verify I2C
+# Step 16: Hide the boot logs behind a splash screen
+if [ -f ~/alarm-clock/scripts/install-quiet-boot.sh ]; then
+    print_step "Installing quiet boot and splash screen..."
+    # Cosmetic: never let it fail the rest of the setup.
+    sudo bash ~/alarm-clock/scripts/install-quiet-boot.sh ||
+        print_warning "Quiet boot not installed; the clock will still work"
+fi
+
+# Step 17: Verify I2C
 print_step "Verifying I2C configuration..."
 if sudo i2cdetect -y 1 > /dev/null 2>&1; then
     echo "I2C is working. Connected devices:"
@@ -260,7 +268,7 @@ echo ""
 echo "Next steps (see docs/pi-setup.md):"
 echo "1. Reboot: sudo reboot"
 echo "2. Deploy the app to ~/alarm-clock and run 'npm install' there"
-echo "3. Re-run this script to enable the WiFi fallback service"
+echo "3. Re-run this script to enable the WiFi fallback service and boot splash"
 echo "4. Run hw/install-amp.sh, scripts/install-ota.sh, hw/install.sh, then reboot"
 echo ""
 echo "To manually start X11: startx"

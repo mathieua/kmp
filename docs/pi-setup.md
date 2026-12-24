@@ -53,6 +53,14 @@ The Pi will automatically connect to whichever configured network is in range.
 
 ## 3. First Boot
 
+Optional: to hide the scrolling boot logs from the very first boot, run this on the Mac after
+flashing, while the SD card is still mounted. The screen then stays black until a login prompt
+appears; the KMP logo only comes with step 5.
+
+```bash
+bash scripts/install-quiet-boot.sh --card /Volumes/bootfs
+```
+
 Insert the SD card into the Pi and power it on. First boot takes **2–3 minutes** while the OS initializes.
 
 Once booted, verify it's reachable from your Mac:
@@ -122,7 +130,8 @@ ssh pi@alarm-clock.local "ls ~/alarm-clock/node_modules/better-sqlite3/build/Rel
 # If missing: ssh pi@alarm-clock.local "cd ~/alarm-clock && JOBS=1 npx electron-rebuild -f -w better-sqlite3"
 ```
 
-Then re-run `setup-pi.sh` (enables `wifi-check.service`).
+Then re-run `setup-pi.sh` (enables `wifi-check.service`, hides the boot logs and installs the
+KMP boot splash).
 
 ---
 
@@ -206,6 +215,23 @@ The Pi has no hardware clock of its own — without network, time is wrong after
 ```bash
 sudo hwclock --systohc   # Write system time to RTC
 sudo hwclock --hctosys   # Read RTC back to system (on boot)
+```
+
+### Boot logs and splash screen
+Boot logs are hidden behind the KMP logo by `scripts/install-quiet-boot.sh`. They are still
+recorded: `journalctl -b`. To add it to a clock that is already set up:
+
+```bash
+ssh -t pi@alarm-clock.local "cd ~/alarm-clock && sudo bash scripts/install-quiet-boot.sh && sudo reboot"
+```
+
+If the logo is upside down on a panel that boots in portrait, re-run it with
+`--portrait-logo right`. To show the logs on screen again, restore the kernel command line:
+
+```bash
+cd /boot/firmware
+sudo cp cmdline.txt.before-quiet-boot cmdline.txt
+sudo reboot
 ```
 
 ### App doesn't auto-start
