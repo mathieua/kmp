@@ -2,7 +2,8 @@ import type { Route } from '../../App'
 import { Alarm, Mood, Theme } from '../../types'
 import { nextAlarmLabel, hhmm, useNow } from '../../lib/clock'
 import { skinFor } from '../../themes'
-import { greeting } from '../../themes/tokens'
+import { greetingAt, type Schedule } from '../../themes/greetings'
+import { withName } from '../../themes/tokens'
 import { StatusIcons } from '../../components/StatusIcons'
 import { MusicBar } from './MusicBar'
 import { useLang } from '../../themes/lang'
@@ -12,14 +13,17 @@ interface Props {
   theme: Theme
   mood: Mood
   childName: string
+  /** When the day and evening colours start. */
+  hours: Omit<Schedule, 'alarms'>
   alarms: Alarm[]
   onNavigate: (r: Route) => void
   onVolume: () => void
 }
 
-export function ThemedClock({ theme, mood, childName, alarms, onNavigate, onVolume }: Props) {
+export function ThemedClock({ theme, mood, childName, hours, alarms, onNavigate, onVolume }: Props) {
   const { lang, say } = useLang()
   const now = useNow()
+  const schedule = { dayAt: hours.dayAt, eveningAt: hours.eveningAt, alarms }
   const nextAlarm = nextAlarmLabel(alarms, now, lang)
 
   return (
@@ -39,7 +43,7 @@ export function ThemedClock({ theme, mood, childName, alarms, onNavigate, onVolu
             </div>
             <div className="ts-center">
               <div className="ts-time">{hhmm(now)}</div>
-              <div className="ts-greeting">{greeting(look.theme, look.mood, childName)}</div>
+              <div className="ts-greeting">{withName(greetingAt(now, lang, schedule, look.theme.copy.greetings), childName)}</div>
             </div>
             <MusicBar theme={look.theme} onNavigate={onNavigate} onVolume={onVolume} />
           </Screen>

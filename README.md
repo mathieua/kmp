@@ -153,6 +153,8 @@ Themes are chosen on the clock (Settings), in the parent portal (Clock page) or 
 setup page. Sunset, Mint, Candy and Ocean recolour the original screens. Stade and Éclair
 (`themes/<id>/theme.json`: colours, fonts, texts) bring their own screens; the English texts are in `copyEn`. They greet the child by name,
 set on the clock (Settings), in the portal or on the setup page.
+The greetings are in `src/themes/greetings.ts` (time of day, weekend, special days), and a theme adds its own
+under `greetings` in its texts. Tests: `node --test scripts/greetings.test.js`.
 Each of those has a component in `src/themes/` for its decorations; the Clock, Now Playing and
 Sleep layouts in `src/views/themed/` are shared. The spec and mockups are in `specs/kmp-themes/`.
 

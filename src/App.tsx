@@ -453,7 +453,7 @@ function App() {
         )
       ) : theme && route === 'clock' ? (
         <ThemedPart lang={lang}>
-          <ThemedClock theme={theme} mood={mood} childName={themeState.childName} alarms={alarms} onNavigate={navigate} onVolume={showVolume} />
+          <ThemedClock theme={theme} mood={mood} childName={themeState.childName} hours={themeState} alarms={alarms} onNavigate={navigate} onVolume={showVolume} />
         </ThemedPart>
       ) : theme && route === 'player' ? (
         <ThemedPart lang={lang}><ThemedNowPlaying theme={theme} mood={mood} onNavigate={navigate} onVolume={showVolume} /></ThemedPart>

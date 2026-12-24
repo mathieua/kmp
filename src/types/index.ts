@@ -119,9 +119,11 @@ export interface MoodTokens {
   decor?: Record<string, string | boolean>
 }
 
+export type DayPart = 'night' | 'morning' | 'noon' | 'afternoon' | 'evening' | 'bedtime'
+
 export interface ThemeCopy {
-  greeting: string
-  greetingEvening?: string
+  /** The theme's own lines, added to the shared ones in src/themes/greetings.ts. */
+  greetings?: Partial<Record<DayPart, string[]>>
   wakeUp?: string
   nowPlaying: string
   sleepHint: string

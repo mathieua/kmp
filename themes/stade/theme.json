@@ -3,13 +3,23 @@
   "name": "Stade",
   "fonts": { "display": "Bebas Neue", "body": "Inter" },
   "copy": {
-    "greeting": "Bonne nuit, {name}",
+    "greetings": {
+      "morning": ["Coup d'envoi, {name} !", "Échauffement, {name} !"],
+      "afternoon": ["Un petit match, {name} ?", "Allez, {name} !"],
+      "evening": ["Beau match aujourd'hui, {name} !"],
+      "bedtime": ["Coup de sifflet final, {name}", "Repos avant le prochain match, {name}"]
+    },
     "wakeUp": "Debout, {name} !",
     "nowPlaying": "EN LECTURE",
     "sleepHint": "TOUCHEZ POUR RÉVEILLER"
   },
   "copyEn": {
-    "greeting": "Good night, {name}",
+    "greetings": {
+      "morning": ["Kick-off, {name}!", "Warm-up time, {name}!"],
+      "afternoon": ["Fancy a match, {name}?", "Go, {name}!"],
+      "evening": ["Great game today, {name}!"],
+      "bedtime": ["Final whistle, {name}", "Rest up for the next match, {name}"]
+    },
     "wakeUp": "Wake up, {name}!",
     "nowPlaying": "NOW PLAYING",
     "sleepHint": "TAP TO WAKE"

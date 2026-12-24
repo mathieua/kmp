@@ -3,15 +3,21 @@
   "name": "Éclair",
   "fonts": { "display": "Fredoka", "body": "Fredoka" },
   "copy": {
-    "greeting": "Bonne nuit, {name} !",
-    "greetingEvening": "Fais de beaux rêves, {name}",
+    "greetings": {
+      "morning": ["En forme comme un éclair, {name} ?", "Plein d'énergie, {name} ?"],
+      "afternoon": ["Plus rapide que l'éclair, {name} !"],
+      "bedtime": ["On recharge les batteries, {name}", "La lune veille sur toi, {name}"]
+    },
     "wakeUp": "Debout, {name} !",
     "nowPlaying": "En écoute",
     "sleepHint": "Touche l'écran pour réveiller"
   },
   "copyEn": {
-    "greeting": "Good night, {name}!",
-    "greetingEvening": "Sweet dreams, {name}",
+    "greetings": {
+      "morning": ["Ready to strike, {name}?", "Full of energy, {name}?"],
+      "afternoon": ["Faster than lightning, {name}!"],
+      "bedtime": ["Time to recharge, {name}", "The moon is watching over you, {name}"]
+    },
     "wakeUp": "Wake up, {name}!",
     "nowPlaying": "Now playing",
     "sleepHint": "Tap the screen to wake"

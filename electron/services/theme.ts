@@ -16,9 +16,12 @@ export interface MoodTokens {
   decor?: Record<string, string | boolean>
 }
 
+const DAY_PARTS = ['night', 'morning', 'noon', 'afternoon', 'evening', 'bedtime'] as const
+export type DayPart = typeof DAY_PARTS[number]
+
 export interface ThemeCopy {
-  greeting: string
-  greetingEvening?: string
+  /** The theme's own lines, added to the shared ones in src/themes/greetings.ts. */
+  greetings?: Partial<Record<DayPart, string[]>>
   wakeUp?: string
   nowPlaying: string
   sleepHint: string
@@ -59,8 +62,8 @@ export const NEUTRAL_THEME: Theme = {
   id: 'neutral',
   name: 'Neutre',
   fonts: { display: 'Inter', body: 'Inter' },
-  copy: { greeting: 'Bonjour, {name}', greetingEvening: 'Bonne nuit, {name}', nowPlaying: 'En lecture', sleepHint: 'Touchez pour réveiller' },
-  copyEn: { greeting: 'Hello, {name}', greetingEvening: 'Good night, {name}', nowPlaying: 'Now playing', sleepHint: 'Tap to wake' },
+  copy: { nowPlaying: 'En lecture', sleepHint: 'Touchez pour réveiller' },
+  copyEn: { nowPlaying: 'Now playing', sleepHint: 'Tap to wake' },
   moods: {
     day: { ground: '#3A4256', ink: '#FFFFFF', accent: '#5B8DEF', surface: '#2C3344' },
     evening: { ground: '#1C2130', ink: '#E6E1D6', accent: '#4A73C4', surface: '#282E40' },
@@ -91,10 +94,14 @@ export function parseTheme(raw: unknown, dir: string): Theme {
     const c = obj(t[key], key)
     const f = (k: string) => str(c[k], `${key}.${k}`)
     const optional = (k: string) => (c[k] === undefined ? undefined : f(k))
-    return {
-      greeting: f('greeting'), greetingEvening: optional('greetingEvening'), wakeUp: optional('wakeUp'),
-      nowPlaying: f('nowPlaying'), sleepHint: f('sleepHint'),
+    const greetings: ThemeCopy['greetings'] = {}
+    for (const [part, lines] of Object.entries(c.greetings === undefined ? {} : obj(c.greetings, `${key}.greetings`))) {
+      const field = `${key}.greetings.${part}`
+      if (!DAY_PARTS.includes(part as DayPart)) fail(field, `one of ${DAY_PARTS.join(', ')}`)
+      if (!Array.isArray(lines)) fail(field, 'a list of texts')
+      greetings[part as DayPart] = (lines as unknown[]).map(line => str(line, field))
     }
+    return { greetings, wakeUp: optional('wakeUp'), nowPlaying: f('nowPlaying'), sleepHint: f('sleepHint') }
   }
 
   const mood = (name: Mood): MoodTokens => {
