@@ -494,13 +494,14 @@ export function createApiService(
 
   // Phone browser lands here after joining this device's <hostname>-setup hotspot
   app.get('/setup', (_req: Request, res: Response) => {
+    wifiService?.touchPhoneSetup()
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
     res.send(buildSetupPageHtml())
   })
 
   // Redirect bare root to /setup when in AP mode so typing the IP is enough
   app.get('/', (_req: Request, res: Response) => {
-    if (wifiService?.isApMode()) {
+    if (wifiService?.isHotspotOpen()) {
       return res.redirect('/setup')
     }
     res.redirect('/portal')
@@ -508,6 +509,7 @@ export function createApiService(
 
   app.get('/api/wifi/networks', async (_req: Request, res: Response) => {
     if (!wifiService) return res.status(503).json({ error: 'WiFi service unavailable' })
+    wifiService.touchPhoneSetup()
     try {
       const networks = await wifiService.scanNetworks()
       res.json(networks)
@@ -527,8 +529,8 @@ export function createApiService(
       return res.status(422).json({ error: (err as Error).message || 'Connection failed' })
     }
 
-    // Connection succeeded — respond to phone; teardown/reboot happen shortly after
-    res.json({ message: 'Connected. Rebooting…' })
+    // Connection succeeded — respond to the phone, if it is still there
+    res.json({ message: 'Connected' })
   })
 
   // ---- Start server ----

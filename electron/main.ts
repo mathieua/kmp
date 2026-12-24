@@ -317,11 +317,15 @@ app.whenReady().then(() => {
   themeService.on('change', state => mainWindow?.webContents.send('theme:state', state))
   platform.clock.on('change', () => mainWindow?.webContents.send('clock:state', platform.clock.getState()))
 
+  if (isKiosk) wifiService.start(path.join(dataDir, 'wifi.log'))
+
   // WiFi IPC handlers
   ipcMain.handle('wifi:getStatus', () => wifiService.getStatus())
   ipcMain.handle('wifi:getConnection', () => wifiService.getConnection())
   // Change network from Settings: connect in place, no teardown/reboot (unlike wifi:connect, the AP-setup flow).
   ipcMain.handle('wifi:switchNetwork', (_, ssid: string, password: string) => wifiService.connect(ssid, password))
+  ipcMain.handle('wifi:openPhoneSetup', () => wifiService.openPhoneSetup())
+  ipcMain.handle('wifi:closePhoneSetup', () => wifiService.closePhoneSetup())
   ipcMain.handle('wifi:scanNetworks', () => wifiService.scanNetworks())
   ipcMain.handle('wifi:connect', (_, ssid: string, password: string) =>
     wifiService.connectAndFinalize(ssid, password, () => {
@@ -385,6 +389,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   hardwareService?.stop()
+  wifiService?.stop()
   themeService?.stop()
   alarmService?.stop()
   audioService?.destroy()

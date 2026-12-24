@@ -1,9 +1,10 @@
-import { exec } from 'child_process'
+import { exec, execFile } from 'child_process'
 import { promisify } from 'util'
 import * as fs from 'fs'
 import * as os from 'os'
 
 const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
 export interface WifiNetwork {
   ssid: string
@@ -17,6 +18,13 @@ export interface WifiStatus {
   hotspotIp: string | null
   hotspotSsid: string | null
   hostname: string | null
+  /** Set while the hotspot opened from the WiFi menu is up. */
+  phoneSetup: PhoneSetup | null
+}
+
+export interface PhoneSetup {
+  /** 'failed': the last network chosen on the phone could not be joined. */
+  state: 'waiting' | 'connecting' | 'failed'
 }
 
 export interface WifiConnection {
@@ -28,6 +36,14 @@ export interface WifiConnection {
 
 const AP_MODE_FLAG = '/tmp/wifi-ap-mode'
 const HOTSPOT_DEFAULT_IP = '10.42.0.1'
+/** Name of the profile being tried; it takes the network's name once it works. */
+const JOINING = 'kmp-joining'
+/** The hotspot has no password, so it doesn't stay open when nobody uses it. */
+const PHONE_SETUP_MS = 10 * 60_000
+const CHECK_MS = 30_000
+/** Checks between two attempts to get back on the WiFi. */
+const RETRY_CHECKS = 4
+const LOG_MAX_BYTES = 256 * 1024
 
 // Matches scripts/wifi-check.sh: SSID/connection name is always
 // "<hostname>-setup", so both sides stay in sync with zero shared config —
@@ -56,19 +72,212 @@ function parseTerseLine(line: string): string[] {
   return parts
 }
 
+/** nmcli's own message, not the command line (which can hold a password). */
+function reason(err: unknown): string {
+  const lines = ((err as { stderr?: string }).stderr ?? '').trim().split('\n')
+  return lines.find(line => line.startsWith('Error')) || lines[0] || 'failed'
+}
+
 // ── WifiService ───────────────────────────────────────────────────────────────
 
 export class WifiService {
+  private phone: PhoneSetup | null = null
+  private phoneTimer: NodeJS.Timeout | null = null
+  /** What was in range before the hotspot took over the radio. */
+  private seenNetworks: WifiNetwork[] = []
+  /** Changes to the connection run one at a time. */
+  private queue: Promise<unknown> = Promise.resolve()
+  private pending = 0
+
+  private monitor: NodeJS.Timeout | null = null
+  private logFile: string | null = null
+  private wasConnected: boolean | null = null
+  private lastSeen = ''
+  private checksDown = 0
+
+  constructor(private phoneSetupMs = PHONE_SETUP_MS) {}
+
+  /** The hotspot opened at boot because there was no WiFi (wifi-check.sh). */
   isApMode(): boolean {
     return fs.existsSync(AP_MODE_FLAG)
   }
 
+  isHotspotOpen(): boolean {
+    return this.phone !== null || this.isApMode()
+  }
+
   async getStatus(): Promise<WifiStatus> {
-    if (!this.isApMode()) {
-      return { apMode: false, hotspotIp: null, hotspotSsid: null, hostname: null }
+    const apMode = this.isApMode()
+    const phoneSetup = this.phone && { ...this.phone }
+    if (!apMode && !phoneSetup) {
+      return { apMode, hotspotIp: null, hotspotSsid: null, hostname: null, phoneSetup }
     }
-    const ip = await this.getHotspotIp()
-    return { apMode: true, hotspotIp: ip, hotspotSsid: getHotspotConName(), hostname: os.hostname() }
+    const hotspotIp = await this.getHotspotIp()
+    return { apMode, hotspotIp, hotspotSsid: getHotspotConName(), hostname: os.hostname(), phoneSetup }
+  }
+
+  protected async nmcli(...args: string[]): Promise<string> {
+    const { stdout } = await execFileAsync('sudo', ['-n', 'nmcli', ...args])
+    return stdout
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    this.pending++
+    const result = this.queue.then(work).finally(() => { this.pending-- })
+    this.queue = result.catch(() => {})
+    return result
+  }
+
+  // ---- Phone setup, opened from the WiFi menu ----
+
+  openPhoneSetup(): Promise<void> {
+    return this.exclusive(async () => {
+      if (this.isHotspotOpen()) return
+      this.seenNetworks = await this.scanNetworks().catch(() => [])
+      this.log('phone setup opened')
+      try {
+        await this.raiseHotspot()
+      } catch (err) {
+        this.log(`hotspot failed: ${reason(err)}`)
+        await this.lowerHotspot()
+        void this.reconnect()
+        throw err
+      }
+      this.phone = { state: 'waiting' }
+      this.touchPhoneSetup()
+    })
+  }
+
+  closePhoneSetup(reason = 'cancelled'): Promise<void> {
+    return this.exclusive(async () => {
+      if (!this.phone) return
+      this.log(`phone setup closed (${reason})`)
+      this.endPhoneSetup()
+      await this.lowerHotspot()
+      void this.reconnect()
+    })
+  }
+
+  /** Somebody is using the setup page: start the timeout again. */
+  touchPhoneSetup(): void {
+    if (!this.phone) return
+    if (this.phoneTimer) clearTimeout(this.phoneTimer)
+    this.phoneTimer = setTimeout(() => { void this.closePhoneSetup('not used') }, this.phoneSetupMs)
+  }
+
+  private endPhoneSetup(): void {
+    if (this.phoneTimer) clearTimeout(this.phoneTimer)
+    this.phoneTimer = null
+    this.phone = null
+  }
+
+  /** Same open hotspot as wifi-check.sh, which explains the settings. */
+  protected async raiseHotspot(): Promise<void> {
+    const con = getHotspotConName()
+    await this.nmcli('connection', 'delete', con).catch(() => {})
+    await this.nmcli('connection', 'add', 'type', 'wifi', 'ifname', 'wlan0', 'con-name', con, 'ssid', con,
+      'autoconnect', 'no', 'mode', 'ap', '802-11-wireless.band', 'bg', 'ipv4.method', 'shared')
+    await this.nmcli('--wait', '30', 'connection', 'up', con)
+  }
+
+  protected async lowerHotspot(): Promise<void> {
+    await this.nmcli('connection', 'delete', getHotspotConName()).catch(() => {})
+  }
+
+  // ---- Getting back on the WiFi, and a log of when it was lost ----
+
+  start(logFile: string): void {
+    this.logFile = logFile
+    // Left by a crash while the phone setup was open.
+    if (!this.isApMode()) void this.exclusive(() => this.lowerHotspot())
+    const check = () => { this.check().catch(err => console.error('[WiFi]', err)) }
+    check()
+    this.monitor = setInterval(check, CHECK_MS)
+  }
+
+  stop(): void {
+    if (this.monitor) clearInterval(this.monitor)
+    this.monitor = null
+    this.endPhoneSetup()
+  }
+
+  async check(): Promise<void> {
+    if (this.pending > 0 || this.isHotspotOpen()) return
+    const devices = await this.nmcli('-t', '-f', 'DEVICE,STATE', 'device', 'status')
+    const state = devices.split('\n').map(parseTerseLine).find(d => d[0] === 'wlan0')?.[1] ?? 'missing'
+
+    if (state === 'connected') {
+      const { ssid, signal } = await this.getConnection()
+      if (ssid) this.lastSeen = `${ssid}, signal ${signal}%`
+      if (!this.wasConnected) this.log(`connected: ${this.lastSeen}`)
+      this.wasConnected = true
+      this.checksDown = 0
+      return
+    }
+    if (state.startsWith('connecting')) return
+
+    if (this.wasConnected !== false) {
+      this.wasConnected = false
+      this.log(`no WiFi (${state}), last seen: ${this.lastSeen || 'not since the app started'}\n${await this.systemLog()}`)
+    }
+    // NetworkManager gets the first try; it gives up after a few failures.
+    if (++this.checksDown % RETRY_CHECKS === 2) await this.reconnect()
+  }
+
+  /** Joins the saved network used last among those in range. */
+  protected reconnect(): Promise<boolean> {
+    return this.exclusive(async () => {
+      if (this.isHotspotOpen()) return false
+      try {
+        const scan = await this.nmcli('-t', '-f', 'SSID', 'device', 'wifi', 'list', 'ifname', 'wlan0', '--rescan', 'yes')
+        const inRange = new Set(scan.split('\n').map(line => parseTerseLine(line)[0]).filter(Boolean))
+        const saved = (await this.nmcli('-t', '-f', 'UUID,TYPE,TIMESTAMP', 'connection', 'show'))
+          .split('\n').map(parseTerseLine)
+          .filter(([, type]) => type === '802-11-wireless')
+          .sort((a, b) => Number(b[2]) - Number(a[2]))
+        for (const [uuid] of saved) {
+          const profile = await this.nmcli('-t', '-f', '802-11-wireless.mode,802-11-wireless.ssid', 'connection', 'show', uuid)
+          const fields = new Map(profile.split('\n').map(parseTerseLine).map(([key, ...value]) => [key, value.join(':')]))
+          const ssid = fields.get('802-11-wireless.ssid') ?? ''
+          if (fields.get('802-11-wireless.mode') === 'ap' || !inRange.has(ssid)) continue
+          try {
+            await this.nmcli('--wait', '30', 'connection', 'up', uuid)
+            this.log(`reconnected to ${ssid}`)
+            return true
+          } catch (err) {
+            this.log(`could not reconnect to ${ssid}: ${reason(err)}`)
+          }
+        }
+        if (inRange.size === 0) this.log('could not reconnect: no network in range')
+      } catch (err) {
+        this.log(`could not reconnect: ${reason(err)}`)
+      }
+      return false
+    })
+  }
+
+  /** The system journal is lost at each restart, so keep the lines that matter. */
+  private async systemLog(): Promise<string> {
+    try {
+      const { stdout } = await execFileAsync('journalctl', ['-b', '-n', '400', '--no-pager', '-o', 'short-iso',
+        '-t', 'NetworkManager', '-t', 'wpa_supplicant', '-t', 'kernel', '-t', 'wifi-check'])
+      return stdout.split('\n').filter(l => /wlan0|brcm|wifi-check|under-?voltage/i.test(l)).slice(-25).map(l => `    ${l}`).join('\n')
+    } catch {
+      return '    (system log not readable)'
+    }
+  }
+
+  private log(message: string): void {
+    console.log(`[WiFi] ${message}`)
+    if (!this.logFile) return
+    try {
+      if (fs.existsSync(this.logFile) && fs.statSync(this.logFile).size > LOG_MAX_BYTES) {
+        fs.renameSync(this.logFile, `${this.logFile}.old`)
+      }
+      fs.appendFileSync(this.logFile, `${new Date().toISOString()} ${message}\n`)
+    } catch (err) {
+      console.error('[WiFi] log:', err)
+    }
   }
 
   // Get the actual IP assigned to wlan0 in AP mode (falls back to default)
@@ -132,7 +341,25 @@ export class WifiService {
       networks.push({ ssid, security, signal, inUse })
     }
 
+    // The radio can barely scan while it serves the hotspot.
+    if (this.phone) {
+      for (const net of this.seenNetworks) {
+        if (!seen.has(net.ssid)) networks.push({ ...net, inUse: false })
+      }
+    }
     return networks.sort((a, b) => b.signal - a.signal)
+  }
+
+  // Change network in place, from Settings.
+  connect(ssid: string, password: string): Promise<void> {
+    return this.exclusive(async () => {
+      try {
+        await this.join(ssid, password)
+      } catch (err) {
+        void this.reconnect()
+        throw err
+      }
+    })
   }
 
   // Connect wlan0 to a given network; uses sudo so it works from the pi user.
@@ -143,50 +370,76 @@ export class WifiService {
   // ever attempts to associate. Building the connection profile explicitly
   // via `connection add` + `connection up` (same pattern as the hotspot
   // creation in wifi-check.sh) sidesteps the broken shorthand entirely.
-  async connect(ssid: string, password: string): Promise<void> {
-    // Shell-escape single quotes in ssid/password
-    const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`
-    const conName = ssid
-
-    // Drop any previous profile for this SSID so retries (or reconnecting
-    // to a network used before) don't pile up duplicate connections.
-    await execAsync(`sudo nmcli connection delete ${q(conName)} 2>/dev/null`).catch(() => {})
-
-    const securityArgs = password
-      ? `802-11-wireless-security.key-mgmt wpa-psk 802-11-wireless-security.psk ${q(password)}`
-      : ''
-
-    await execAsync(
-      `sudo nmcli connection add type wifi ifname wlan0 con-name ${q(conName)} ssid ${q(ssid)} ${securityArgs} ipv4.method auto`
-    )
-
+  //
+  // The network is tried under a temporary name, so that a mistyped password
+  // doesn't cost the profile that worked.
+  protected async join(ssid: string, password: string): Promise<void> {
+    await this.nmcli('connection', 'delete', JOINING).catch(() => {})
     try {
-      await execAsync(`sudo nmcli --wait 30 connection up ${q(conName)}`)
+      await this.nmcli('connection', 'add', 'type', 'wifi', 'ifname', 'wlan0', 'con-name', JOINING, 'ssid', ssid,
+        'autoconnect', 'no', 'ipv4.method', 'auto',
+        ...(password ? ['802-11-wireless-security.key-mgmt', 'wpa-psk', '802-11-wireless-security.psk', password] : []))
+      await this.nmcli('--wait', '30', 'connection', 'up', JOINING)
     } catch (err) {
-      // Failed to associate (wrong password, out of range, etc.) — remove
-      // the bad profile rather than leaving it behind for NM to retry.
-      await execAsync(`sudo nmcli connection delete ${q(conName)} 2>/dev/null`).catch(() => {})
-      throw err
+      await this.nmcli('connection', 'delete', JOINING).catch(() => {})
+      this.log(`could not join ${ssid}: ${reason(err)}`)
+      throw new Error('Connection failed. Check the password and try again.')
     }
+    await this.nmcli('connection', 'delete', ssid).catch(() => {})
+    // Goes before a profile from the SD card's first setup, whose password may be outdated.
+    await this.nmcli('connection', 'modify', JOINING, 'connection.id', ssid,
+      'connection.autoconnect', 'yes', 'connection.autoconnect-priority', '10')
+    this.log(`joined ${ssid}`)
   }
 
-  // Connects, then — once actually connected — tears down the AP hotspot
-  // (if any), notifies the caller, and reboots so everything (NM, avahi,
-  // the app itself) comes back up cleanly on the new network. Shared by
-  // the phone-facing HTTP route and the on-device IPC path so both behave
-  // identically instead of duplicating this orchestration.
-  async connectAndFinalize(ssid: string, password: string, onConnected?: () => void): Promise<void> {
-    await this.connect(ssid, password)
-
-    setTimeout(async () => {
-      try {
-        await this.teardownHotspot()
-        onConnected?.()
-        await this.reboot()
-      } catch (err) {
-        console.error('[WiFi] post-connect teardown error:', err)
+  // Joins the network chosen while a hotspot is up. The hotspot goes away the
+  // moment the clock tries (one radio), so it is put back if that fails.
+  //
+  // Phone setup from the WiFi menu then simply carries on. The hotspot opened
+  // at boot ends with a reboot, so everything (NM, avahi, the app itself)
+  // comes back up cleanly on the new network. Shared by the phone-facing HTTP
+  // route and the on-device IPC path so both behave identically.
+  connectAndFinalize(ssid: string, password: string, onConnected?: () => void): Promise<void> {
+    return this.exclusive(async () => {
+      const phone = this.phone
+      const atBoot = this.isApMode()
+      if (!phone && !atBoot) throw new Error('Setup was closed on the clock')
+      if (phone) {
+        phone.state = 'connecting'
+        if (this.phoneTimer) clearTimeout(this.phoneTimer)
       }
-    }, 1500)
+      try {
+        await this.join(ssid, password)
+      } catch (err) {
+        try {
+          await this.raiseHotspot()
+          if (phone) phone.state = 'failed'
+          this.touchPhoneSetup()
+        } catch {
+          this.log('could not reopen the hotspot')
+          this.endPhoneSetup()
+          await this.lowerHotspot()
+          void this.reconnect()
+        }
+        throw err
+      }
+
+      if (!atBoot) {
+        this.endPhoneSetup()
+        await this.lowerHotspot()
+        onConnected?.()
+        return
+      }
+      setTimeout(async () => {
+        try {
+          await this.teardownHotspot()
+          onConnected?.()
+          await this.reboot()
+        } catch (err) {
+          console.error('[WiFi] post-connect teardown error:', err)
+        }
+      }, 1500)
+    })
   }
 
   // Tear down the hotspot connection created by wifi-check.sh
@@ -492,7 +745,7 @@ export function buildSetupPageHtml(): string {
       const btn = document.getElementById('connect-btn');
       btn.disabled = true;
       btn.textContent = 'Connecting…';
-      // The clock reboots right after connecting, so make sure the name is in.
+      // The phone loses the clock right after connecting, so make sure the name is in.
       const childName = document.getElementById('child-name').value;
       if (childName) await saveClock({ childName });
       setStatus('Connecting to ' + esc(selectedSsid) + ' — this may take 10–20 s…', 'status-info');
@@ -504,7 +757,7 @@ export function buildSetupPageHtml(): string {
         });
         const data = await res.json();
         if (res.ok) {
-          setStatus('✓ Connected! The clock is rebooting — you can close this page.', 'status-success');
+          setStatus('✓ Connected! You can close this page.', 'status-success');
           btn.textContent = 'Done ✓';
         } else {
           setStatus('✗ ' + esc(data.error || 'Connection failed. Check the password and try again.'), 'status-error');
@@ -512,7 +765,7 @@ export function buildSetupPageHtml(): string {
           btn.textContent = 'Try Again';
         }
       } catch {
-        setStatus('✗ No response — the clock may have already rebooted. Try reconnecting your phone to your home WiFi.', 'status-error');
+        setStatus('The clock left this WiFi to try yours. Look at its screen: if it still shows the setup, join its WiFi again and retry.', 'status-info');
         btn.disabled = false;
         btn.textContent = 'Try Again';
       }

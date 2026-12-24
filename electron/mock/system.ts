@@ -1,6 +1,6 @@
 import { DeviceService } from '../services/device'
 import { setHostnameOnboarded } from '../services/database'
-import { WifiConnection, WifiNetwork, WifiService, WifiStatus } from '../services/wifi'
+import { WifiConnection, WifiNetwork, WifiService } from '../services/wifi'
 
 export interface FakeBattery { present: boolean; level: number; charging: boolean }
 
@@ -48,6 +48,8 @@ export class MockDeviceService extends DeviceService {
   }
 }
 
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
 /** Pretend network. Offline = the RTC-only case: right time, no WiFi. */
 export class MockWifiService extends WifiService {
   offline = false
@@ -57,12 +59,12 @@ export class MockWifiService extends WifiService {
     return false
   }
 
-  async getStatus(): Promise<WifiStatus> {
-    return { apMode: false, hotspotIp: null, hotspotSsid: null, hostname: null }
+  async getHotspotIp(): Promise<string> {
+    return '10.42.0.1'
   }
 
   async getConnection(): Promise<WifiConnection> {
-    return this.offline ? { connected: false, ssid: null, signal: 0 } : { connected: true, ssid: this.ssid, signal: 80 }
+    return this.offline || this.isHotspotOpen() ? { connected: false, ssid: null, signal: 0 } : { connected: true, ssid: this.ssid, signal: 80 }
   }
 
   async scanNetworks(): Promise<WifiNetwork[]> {
@@ -72,16 +74,18 @@ export class MockWifiService extends WifiService {
     ]
   }
 
-  async connect(ssid: string): Promise<void> {
+  // Type "wrong" as the password to see it fail.
+  protected async join(ssid: string, password: string): Promise<void> {
+    await pause(1500)
+    if (password === 'wrong') throw new Error('Connection failed. Check the password and try again.')
     this.ssid = ssid
     this.offline = false
   }
 
-  async connectAndFinalize(ssid: string, _password: string, onConnected?: () => void): Promise<void> {
-    await this.connect(ssid)
-    onConnected?.()
-  }
-
+  start(): void {}
+  protected async raiseHotspot(): Promise<void> { await pause(1500) }
+  protected async lowerHotspot(): Promise<void> {}
+  protected async reconnect(): Promise<boolean> { return !this.offline }
   async teardownHotspot(): Promise<void> {}
   async reboot(): Promise<void> {}
 }

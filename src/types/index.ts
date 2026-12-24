@@ -73,6 +73,8 @@ export interface WifiStatus {
   hotspotIp: string | null
   hotspotSsid: string | null
   hostname: string | null
+  /** Set while the hotspot opened from the WiFi menu is up. */
+  phoneSetup: { state: 'waiting' | 'connecting' | 'failed' } | null
 }
 
 export interface WifiConnection {
@@ -165,6 +167,9 @@ export interface ElectronAPI {
     connect: (ssid: string, password: string) => Promise<void>
     getConnection: () => Promise<WifiConnection>
     switchNetwork: (ssid: string, password: string) => Promise<void>
+    /** Opens this clock's own hotspot, so a phone can choose the network. */
+    openPhoneSetup: () => Promise<void>
+    closePhoneSetup: () => Promise<void>
     onConnected: (callback: () => void) => () => void
   }
   device: {
