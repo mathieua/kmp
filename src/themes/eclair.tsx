@@ -1,5 +1,5 @@
 import { Skin, DecorationProps } from './skin'
-import { longDate, lerp, mix } from './tokens'
+import { longDate } from './tokens'
 import { Bell, Bolt, BOLT, Pause, Speaker } from './icons'
 
 const STARS: [x: number, y: number, r: number, opacity: number][] = [
@@ -9,12 +9,6 @@ const STARS: [x: number, y: number, r: number, opacity: number][] = [
   [150, 250, 2.2, 0.9], [740, 270, 1.4, 0.55], [30, 320, 1.4, 0.9], [300, 300, 2.2, 0.55],
   [520, 320, 1.4, 0.9], [680, 330, 1.4, 0.55], [460, 20, 2.2, 0.9], [380, 140, 1.4, 0.55],
   [90, 160, 1.4, 0.9], [770, 210, 2.2, 0.55], [240, 330, 1.4, 0.9], [600, 250, 1.4, 0.55],
-]
-
-// Every other star is fainter.
-const SLEEP_STARS: [x: number, y: number][] = [
-  [60, 40], [180, 90], [300, 30], [430, 50], [560, 30], [640, 150],
-  [760, 200], [90, 200], [30, 300], [740, 300], [250, 340], [540, 330],
 ]
 
 interface CardBoltProps {
@@ -31,22 +25,15 @@ const CardBolt = ({ style, width, height, fill, outline }: CardBoltProps) => (
   </svg>
 )
 
-function Decoration({ theme, mood, screen, dim }: DecorationProps) {
+function Decoration({ theme, mood, screen }: DecorationProps) {
   const outline = theme.decor.outline
   const bolt = String(theme.moods.day.decor?.bolt)
   const m = theme.moods[mood]
   const color = (key: string) => String(m.decor?.[key])
 
   if (screen === 'sleep') {
-    const [min, max] = theme.sleep.decorOpacity
-    const bright = lerp(min, max, dim)
     return (
       <svg aria-hidden="true" style={{ position: 'absolute', inset: 0 }} width="800" height="480" viewBox="0 0 800 480">
-        {SLEEP_STARS.map(([cx, cy], i) => (
-          <circle key={i} className="ts-dimmable" cx={cx} cy={cy} r="1.6" fill="#FFFFFF" opacity={i % 2 ? lerp(min, max - 0.25, dim) : bright} />
-        ))}
-        <circle className="ts-dimmable" cx="704" cy="96" r="28" fill={mix(theme.sleep.inkMin, theme.sleep.inkMax, dim)} opacity="0.8" />
-        <circle cx="718" cy="87" r="25" fill={theme.sleep.ground} />
         <path d="M0 410 C130 370 250 380 380 400 C500 420 620 375 800 390 L800 480 L0 480 Z" fill="#141F24" />
       </svg>
     )
