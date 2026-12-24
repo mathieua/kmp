@@ -102,7 +102,7 @@ Safe area: keep content ≥ 28 px from the panel edges (2 mm printed lip).
 - `eclair`: progress is a 12-cell "energy" meter; outlined white card buttons with a hard shadow.
 - `eclair` evening Now Playing has no dedicated mockup: render the day layout with the evening tokens (night ground, yellow ink; cards and buttons keep their black outline).
 
-**Sleep** — see §4. `stade` keeps a faint sash; `eclair` keeps faint stars, moon and one dark hill.
+**Sleep** — see §4. `stade` keeps a faint sash; `eclair` keeps one dark hill (no stars or moon: the screen also sleeps during the day).
 
 ## 7. Selecting a theme
 
