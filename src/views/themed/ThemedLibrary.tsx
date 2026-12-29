@@ -61,7 +61,7 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
         return (
           <Row key={g.name || '__none'} title={name} sub={lib.count(g.tracks.length)}
             art={<Art src={firstArtwork(g.tracks)} round={kind === 'artist'}>{name.charAt(0).toUpperCase()}</Art>}
-            onClick={() => (kind === 'artist' ? lib.setArtist(g.name) : lib.setAlbum(g.name))} />
+            onClick={() => (kind === 'artist' ? lib.openArtist(g.name) : lib.openAlbum(g.name))} />
         )
       })}
     </div>
@@ -71,9 +71,31 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
     <div className="ts-empty"><strong>{title}</strong>{hint}</div>
   )
 
+  const searchResults = () => {
+    const { artists, albums, songs: found } = lib.results
+    if (artists.length + albums.length + found.length === 0) return empty(tr('noResults'))
+    if (artists.length + albums.length === 0) return songs(found)
+    return (
+      <>
+        {artists.length > 0 && <><div className="ts-list-label">{tr('artists')}</div>{groups(artists, 'artist')}</>}
+        {albums.length > 0 && <><div className="ts-list-label">{tr('albums')}</div>{groups(albums, 'album')}</>}
+        {found.length > 0 && <><div className="ts-list-label">{tr('yourSongs')}</div>{songs(found)}</>}
+      </>
+    )
+  }
+
+  const titleWithSearch = (title: string) => (
+    <>
+      <div className="ts-panel-title ts-ellipsis">{title}</div>
+      <div className="ts-tabs">
+        <button className="ts-tab ts-tab--icon" onClick={lib.openSearch}><IconSearch size={26} />{tr('search')}</button>
+      </div>
+    </>
+  )
+
   if (!playlist) {
     return (
-      <Panel theme={theme} mood={mood} onBack={lib.closePicker} head={tr('playlists')} footer={footer}>
+      <Panel theme={theme} mood={mood} onBack={lib.closePicker} head={titleWithSearch(tr('playlists'))} footer={footer}>
         <div className="ts-scroll">
           {lib.views.map(p => (
             <Row key={p.id} active={lib.chosen?.id === p.id} title={p.name} sub={lib.count(p.songs.length)}
@@ -85,7 +107,7 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
     )
   }
 
-  const head = lib.inDetail ? lib.title : (
+  const head = lib.inDetail ? titleWithSearch(lib.title) : (
     <div className="ts-tabs ts-tabs--fill">
       {lib.tabs.map(tb => (
         <button key={tb.id} className="ts-tab" aria-pressed={tab === tb.id} aria-label={tb.label} onClick={() => lib.goTab(tb.id)}>
@@ -99,13 +121,13 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
 
   let body: ReactNode
   if (lib.isLoading && lib.tracks.length === 0) body = empty('…')
-  else if (lib.songs.length === 0) body = empty(tr('noMusic'), tr('addMusicHint'))
+  else if ((tab === 'search' ? lib.tracks : lib.songs).length === 0) body = empty(tr('noMusic'), tr('addMusicHint'))
   else if (lib.selectedGroup) body = songs(lib.selectedGroup.tracks)
   else if (tab === 'songs') body = songs(lib.songs)
   else if (tab === 'artists') body = groups(lib.artists, 'artist')
   else if (tab === 'albums') body = groups(lib.albums, 'album')
   else if (!query) body = empty(tr('search'), tr('searchHint'))
-  else body = lib.results.length > 0 ? songs(lib.results) : empty(tr('noResults'))
+  else body = searchResults()
 
   const field = (
     <div className="ts-field" onClick={() => lib.setKbOpen(true)}>
@@ -117,7 +139,7 @@ export function ThemedLibrary({ theme, mood, onNavigate, onVolume }: Props) {
 
   if (lib.searching) {
     return (
-      <Panel theme={theme} mood={mood} onBack={() => (query ? lib.setKbOpen(false) : lib.goTab('songs'))} head={field}>
+      <Panel theme={theme} mood={mood} onBack={() => (query ? lib.setKbOpen(false) : lib.closeSearch())} head={field}>
         <div className="ts-scroll">{body}</div>
         <OnScreenKeyboard mode="text" compact lang={lang} value={query} onChange={lib.setQuery} onDone={() => lib.setKbOpen(false)} />
       </Panel>

@@ -203,6 +203,9 @@
 .ts-switch[aria-checked="true"] .ts-switch-knob { transform: translateX(44px); }
 .ts-tabs { margin-left: auto; display: flex; gap: 10px; }
 .ts .ts-tab { height: 56px; padding: 0 20px; border-radius: 999px; background: var(--surface); font-weight: 700; font-size: 20px; }
+/* Beside a title: the title gives way, not the button. */
+.ts-panel-title + .ts-tabs { flex-shrink: 0; }
+.ts .ts-tab--icon { display: flex; align-items: center; gap: 10px; }
 .ts-days { position: absolute; left: 32px; right: 32px; top: 302px; display: flex; gap: 10px; }
 .ts .ts-day { flex: 1; height: 56px; padding: 0; border-radius: 14px; background: var(--surface); font-weight: 700; font-size: 20px; text-align: center; }
 .ts :is(.ts-day, .ts-tab)[aria-pressed="true"] { background: var(--ink); color: var(--ground); }

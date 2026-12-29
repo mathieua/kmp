@@ -2,11 +2,13 @@ import { useState, useMemo, useEffect } from 'react'
 import { Lang, Route, t } from '../App'
 import { Track } from '../types'
 import { useLibrary, usePlayback, usePlaylists, useSleepSounds } from './useAudio'
-import { searchTracks, sortByTitle, groupTracks, Group } from '../lib/media'
+import { searchGroups, searchTracks, sortByTitle, groupTracks, Group } from '../lib/media'
 
 export type Tab = 'songs' | 'artists' | 'albums' | 'search'
 
 const SLEEP_PREFIX = 'sleep-sound:'
+// Few enough that the matching songs below stay in reach.
+const MAX_GROUP_RESULTS = 4
 const LULLABIES = ['brahms', 'clair', 'twinkle']
 
 /** A sleep sound under its name in the chosen language, which is then also what the player shows. */
@@ -34,8 +36,13 @@ interface PlaylistView {
 }
 
 // Remembered across visits so "back" from the player lands exactly where you were.
-interface Nav { playlist: string | null; tab: Tab; artist: string | null; album: string | null; query: string }
-let saved: Nav = { playlist: null, tab: 'songs', artist: null, album: null, query: '' }
+interface Place { playlist: string | null; pickerOpen: boolean; tab: Tab; artist: string | null; album: string | null }
+interface Nav extends Omit<Place, 'pickerOpen'> {
+  query: string
+  /** Where search was opened from, to go back there. */
+  searchFrom: Place | null
+}
+let saved: Nav = { playlist: null, tab: 'songs', artist: null, album: null, query: '', searchFrom: null }
 
 /** Where you are in the music library, and what it shows. The screens only draw it. */
 export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
@@ -52,8 +59,10 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
   const [query, setQuery] = useState(saved.query)
   const [kbOpen, setKbOpen] = useState(saved.tab === 'search' && !saved.query)
 
-  useEffect(() => { saved = { playlist: playlistId, tab, artist, album, query } },
-    [playlistId, tab, artist, album, query])
+  const [searchFrom, setSearchFrom] = useState(saved.searchFrom)
+
+  useEffect(() => { saved = { playlist: playlistId, tab, artist, album, query, searchFrom } },
+    [playlistId, tab, artist, album, query, searchFrom])
 
   const views = useMemo<PlaylistView[]>(() => {
     const byPath = new Map(tracks.map(tr => [tr.filepath, tr]))
@@ -76,30 +85,61 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
   const songs = playlist?.songs ?? []
   const artists = useMemo(() => groupTracks(songs, s => s.artist ?? ''), [songs])
   const albums = useMemo(() => groupTracks(songs, s => s.album ?? ''), [songs])
-  const results = useMemo(() => searchTracks(songs, query), [songs, query])
+
+  // Search covers the whole library, whichever playlist is open.
+  const allSongs = views[0].songs
+  const allArtists = useMemo(() => groupTracks(allSongs, s => s.artist ?? ''), [allSongs])
+  const allAlbums = useMemo(() => groupTracks(allSongs, s => s.album ?? ''), [allSongs])
+  const results = useMemo(() => ({
+    artists: searchGroups(allArtists, query, MAX_GROUP_RESULTS),
+    albums: searchGroups(allAlbums, query, MAX_GROUP_RESULTS),
+    songs: searchTracks(allSongs, query),
+  }), [allArtists, allAlbums, allSongs, query])
 
   const count = (n: number) => `${n} ${t(lang, n === 1 ? 'song' : 'songs')}`
   const artistName = (name: string) => name || t(lang, 'unknownArtist')
   const albumName = (name: string) => name || t(lang, 'singles')
 
   const selectedGroup: Group | null =
-    artist !== null ? artists.find(g => g.name === artist) ?? null
-    : album !== null ? albums.find(g => g.name === album) ?? null
+    artist !== null ? (tab === 'search' ? allArtists : artists).find(g => g.name === artist) ?? null
+    : album !== null ? (tab === 'search' ? allAlbums : albums).find(g => g.name === album) ?? null
     : null
   const isSleep = playlist?.id === 'sleep'
   // A plain list: no tabs to browse by artist or album, or to search.
   const inDetail = selectedGroup !== null || isSleep
   const searching = tab === 'search' && kbOpen
 
+  const openSearch = () => {
+    if (tab !== 'search') setSearchFrom({ playlist: playlistId, pickerOpen: !playlist, tab, artist, album })
+    // The other tabs next to search need a playlist that has them.
+    if (!chosen || chosen.id === 'sleep') setPlaylistId('all')
+    setPickerOpen(false)
+    setTab('search')
+    setArtist(null)
+    setAlbum(null)
+    setKbOpen(true)
+  }
+
+  const closeSearch = () => {
+    setPlaylistId(searchFrom ? searchFrom.playlist : playlistId)
+    setPickerOpen(searchFrom?.pickerOpen ?? false)
+    setTab(searchFrom?.tab ?? 'songs')
+    setArtist(searchFrom?.artist ?? null)
+    setAlbum(searchFrom?.album ?? null)
+    setKbOpen(false)
+  }
+
   const goTab = (next: Tab) => {
+    if (next === 'search') return openSearch()
     setTab(next)
     setArtist(null)
     setAlbum(null)
-    setKbOpen(next === 'search')
+    setKbOpen(false)
   }
 
   const back = () => {
     if (selectedGroup) { setArtist(null); setAlbum(null) }
+    else if (tab === 'search') closeSearch()
     else if (hasOwnPlaylists) setPickerOpen(true)
     else if (isSleep) choosePlaylist('all')
     else onNavigate('clock')
@@ -113,6 +153,13 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
   const choosePlaylist = (id: string) => {
     setPlaylistId(id); setPickerOpen(false); setTab('songs'); setArtist(null); setAlbum(null)
   }
+  const openPicker = () => {
+    if (tab === 'search') goTab('songs')
+    setPickerOpen(true)
+  }
+  // Opened from search results, the group takes the keyboard's place.
+  const openArtist = (name: string) => { setArtist(name); setKbOpen(false) }
+  const openAlbum = (name: string) => { setAlbum(name); setKbOpen(false) }
   const closePicker = () => { setPickerOpen(false); onNavigate('clock') }
 
   const title = selectedGroup
@@ -129,7 +176,7 @@ export function useLibraryBrowser(lang: Lang, onNavigate: (r: Route) => void) {
   return {
     tracks, isLoading, player, views, chosen, playlist, songs, artists, albums, results,
     count, artistName, albumName, selectedGroup, inDetail, searching, title, tabs,
-    tab, goTab, query, setQuery, kbOpen, setKbOpen, setArtist, setAlbum,
-    openSleep: () => choosePlaylist('sleep'), openPicker: () => setPickerOpen(true), closePicker, choosePlaylist, back, play,
+    tab, goTab, query, setQuery, kbOpen, setKbOpen, openArtist, openAlbum, openSearch, closeSearch,
+    openSleep: () => choosePlaylist('sleep'), openPicker, closePicker, choosePlaylist, back, play,
   }
 }

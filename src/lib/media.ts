@@ -1,4 +1,4 @@
-import { Track } from '../types'
+import type { Track } from '../types'
 
 export function artworkUrl(artwork?: string): string | undefined {
   return artwork ? `media://${encodeURIComponent(artwork)}` : undefined
@@ -15,8 +15,10 @@ export function normalize(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
 
+const searchWords = (query: string) => normalize(query).split(/\s+/).filter(Boolean)
+
 export function searchTracks(tracks: Track[], query: string): Track[] {
-  const words = normalize(query).split(/\s+/).filter(Boolean)
+  const words = searchWords(query)
   if (words.length === 0) return []
   return tracks.filter(t => {
     const hay = normalize(`${t.title} ${t.artist ?? ''} ${t.album ?? ''}`)
@@ -44,6 +46,16 @@ export function groupTracks(tracks: Track[], key: (t: Track) => string): Group[]
   return [...map.entries()]
     .map(([name, list]) => ({ name, tracks: sortByTitle(list) }))
     .sort((a, b) => (a.name === '' ? 1 : b.name === '' ? -1 : a.name.localeCompare(b.name)))
+}
+
+/** Groups whose own name matches, names starting with the query first. */
+export function searchGroups(groups: Group[], query: string, limit: number): Group[] {
+  const words = searchWords(query)
+  if (words.length === 0) return []
+  const start = words.join(' ')
+  const matches = groups.filter(g => g.name && words.every(w => normalize(g.name).includes(w)))
+  const starts = (g: Group) => normalize(g.name).startsWith(start)
+  return [...matches.filter(starts), ...matches.filter(g => !starts(g))].slice(0, limit)
 }
 
 export function firstArtwork(tracks: Track[]): string | undefined {
