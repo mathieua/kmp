@@ -607,7 +607,7 @@ curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 
 # yt-dlp (for YouTube import)
-sudo pip3 install yt-dlp
+sudo pip3 install 'yt-dlp[default,deno]'
 
 # Verify I2C
 sudo i2cdetect -y 1

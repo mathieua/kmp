@@ -97,7 +97,7 @@ ssh pi@alarm-clock.local "tail -f ~/setup.log"
 This installs:
 - X11 minimal desktop, Chromium/Electron dependencies, Node.js 20 LTS
 - I2C tools, `lgpio`, the BH1750 library and `hwclock` (`util-linux-extra`)
-- `yt-dlp` (for YouTube import)
+- `yt-dlp` with Deno (for YouTube import; yt-dlp no longer accepts Node 20)
 - Configures GPU memory, I2C, the DS3231 RTC overlay, touchscreen rotation and auto-login
 
 It skips the WiFi fallback service until the app is deployed — re-run it after step 5.
