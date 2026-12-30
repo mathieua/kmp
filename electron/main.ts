@@ -311,6 +311,9 @@ app.whenReady().then(() => {
     mainWindow?.webContents.send('wifi:connected')
   }, themeService, platform.usbSync)
   apiService.start(platform.port)
+  apiService.lyrics.on('change', (filePath: string) => mainWindow?.webContents.send('lyrics:changed', filePath))
+  ipcMain.handle('lyrics:get', (_, filePath: string) => apiService.lyrics.linesFor(filePath))
+  if (isKiosk) apiService.lyrics.start()
 
   // The database is open from here on.
   themeService.start()

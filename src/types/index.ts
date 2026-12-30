@@ -1,3 +1,5 @@
+import type { LyricLine } from '../../electron/services/lrc'
+
 export interface Track {
   id: string
   filename: string
@@ -12,6 +14,8 @@ export interface Track {
   sleep?: boolean
 }
 
+export type { LyricLine } from '../../electron/services/lrc'
+
 export interface Playlist {
   id: number
   name: string
@@ -24,6 +28,8 @@ export interface PlaybackState {
   isMuted?: boolean
   currentTrack: Track | null
   position: number
+  /** False while paused, and while the song is still starting up. */
+  advancing: boolean
   duration: number
   volume: number
   queue: Track[]
@@ -215,6 +221,11 @@ export interface ElectronAPI {
     previous: () => Promise<void>
     onStateChange: (callback: (state: PlaybackState) => void) => () => void
     onTrackEnded: (callback: () => void) => () => void
+  }
+  lyrics: {
+    /** Synced lines, or null when the song has none. */
+    get: (filePath: string) => Promise<LyricLine[] | null>
+    onChanged: (callback: (filePath: string) => void) => () => void
   }
   settings: {
     getDefaultVolume: () => Promise<number>

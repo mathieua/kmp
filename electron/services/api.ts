@@ -5,7 +5,7 @@ import multer from 'multer'
 import * as path from 'path'
 import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
-import { spawn, exec, ChildProcess } from 'child_process'
+import { exec } from 'child_process'
 import { promisify } from 'util'
 import { WifiService, buildSetupPageHtml } from './wifi'
 import { UpdateService } from './updater'
@@ -15,6 +15,7 @@ import {
   initDatabase,
   getMediaItems,
   getMediaItem,
+  getLyrics,
   insertMediaItem,
   updateMediaItem,
   deleteMediaItem,
@@ -28,6 +29,9 @@ import {
   getPlaylists, getPlaylist, createPlaylist, renamePlaylist, deletePlaylist, setPlaylistItems,
 } from './database'
 import { syncMediaItems } from './mediaScan'
+import { LyricsService, MAX_LYRICS_CHARS, searchLyrics } from './lyrics'
+import { parseLrc } from './lrc'
+import { downloadAudio, fetchVideoInfo } from './youtube'
 
 const execAsync = promisify(exec)
 
@@ -60,11 +64,11 @@ function slugify(str: string): string {
 
 // ---- yt-dlp queue ----
 
-let activeYtdlpProcess: ChildProcess | null = null
+let ytdlpBusy = false
 const ytdlpQueue: (() => void)[] = []
 
 function runNextYtdlp(): void {
-  if (activeYtdlpProcess || ytdlpQueue.length === 0) return
+  if (ytdlpBusy || ytdlpQueue.length === 0) return
   const next = ytdlpQueue.shift()!
   next()
 }
@@ -129,7 +133,8 @@ export function createApiService(
   fs.mkdirSync(thumbnailDir, { recursive: true })
 
   initDatabase(dataDir, path.join(__dirname, '../../../migrations'))
-  syncMediaItems(mediaDir).catch(console.error)
+  const lyrics = new LyricsService()
+  syncMediaItems(mediaDir).then(() => lyrics.libraryChanged()).catch(console.error)
 
   const app = express()
   app.use(express.json())
@@ -141,7 +146,10 @@ export function createApiService(
   })
 
   // Copying songs to and from the other clocks of the home
-  const peers = new PeerService(mediaDir, mediaItem => broadcast('media_added', { mediaItem }))
+  const peers = new PeerService(mediaDir, mediaItem => {
+    broadcast('media_added', { mediaItem })
+    lyrics.libraryChanged()
+  })
   peers.registerRoutes(app)
 
   // Serve portal static files
@@ -238,7 +246,49 @@ export function createApiService(
     if (category && CATEGORIES.includes(category)) patch.category = category
 
     const updated = updateMediaItem(item.id, patch)
+    if (updated && (updated.title !== item.title || updated.artist !== item.artist)) lyrics.songRenamed(item.file_path)
     res.json(updated)
+  })
+
+  // ---- Lyrics ----
+
+  const lyricsInfo = (filePath: string) => {
+    const row = getLyrics(filePath)
+    const text = row?.text ?? null
+    return { text, offsetMs: row?.offset_ms ?? 0, source: row?.source ?? null, synced: !!text && parseLrc(text).length > 0 }
+  }
+
+  app.get('/api/portal/media/:id/lyrics', (req: Request, res: Response) => {
+    const item = getMediaItem(Number(req.params.id))
+    if (!item) return res.status(404).json({ error: 'Not found' })
+    res.json(lyricsInfo(item.file_path))
+  })
+
+  // Body: { text: string | null, offsetMs? }. Also called by another clock, after it copied a song here.
+  app.put('/api/portal/media/:id/lyrics', (req: Request, res: Response) => {
+    const item = getMediaItem(Number(req.params.id))
+    if (!item) return res.status(404).json({ error: 'Not found' })
+    const { text, offsetMs = 0 } = (req.body ?? {}) as { text?: unknown; offsetMs?: unknown }
+    if ((text !== null && typeof text !== 'string') || (text && text.length > MAX_LYRICS_CHARS)) {
+      return res.status(400).json({ error: 'Invalid lyrics' })
+    }
+    if (typeof offsetMs !== 'number' || !Number.isInteger(offsetMs) || Math.abs(offsetMs) > 600_000) {
+      return res.status(400).json({ error: 'Invalid offset' })
+    }
+    lyrics.setManual(item.file_path, text, offsetMs)
+    res.json(lyricsInfo(item.file_path))
+  })
+
+  // ?title=&artist= — every version the lyrics database has, for the parent to choose from
+  app.get('/api/portal/lyrics/search', async (req: Request, res: Response) => {
+    const { title, artist } = req.query
+    if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'title is required' })
+    try {
+      res.json(await searchLyrics({ title: title.trim(), artist: typeof artist === 'string' ? artist.trim() || undefined : undefined }))
+    } catch (err: unknown) {
+      console.warn('[lyrics] search failed:', (err as Error).message)
+      res.status(502).json({ error: 'The lyrics service is not answering. Try again in a moment.' })
+    }
   })
 
   app.get('/api/portal/categories', (_req: Request, res: Response) => {
@@ -312,7 +362,7 @@ export function createApiService(
     if (!url) return res.status(400).json({ error: 'url is required' })
 
     try {
-      const data = await ytdlpDumpJson(url)
+      const data = await fetchVideoInfo(url)
       const videoId = data.id as string
       const thumbnailUrl = await cacheThumbnail(data.thumbnail as string, videoId, thumbnailDir)
 
@@ -344,7 +394,10 @@ export function createApiService(
     res.status(202).json({ jobId: job.id })
 
     ytdlpQueue.push(() => runYtdlpJob(job.id, url, title, artist, category, mediaDir, thumbnailDir,
-      item => peers.startCopy([item.id], copyTo)?.id ?? null))
+      item => {
+        lyrics.libraryChanged()
+        return peers.startCopy([item.id], copyTo)?.id ?? null
+      }))
     runNextYtdlp()
   })
 
@@ -396,6 +449,7 @@ export function createApiService(
       thumbnail_url: null,
       source_url: null,
     })
+    lyrics.libraryChanged()
     const copyJob = peers.startCopy([item.id], parseDeviceIds(req.body.copyTo))
     res.status(201).json({ ...item, copyJobId: copyJob?.id ?? null })
   })
@@ -536,6 +590,7 @@ export function createApiService(
   // ---- Start server ----
 
   return {
+    lyrics,
     start(port: number): void {
       httpServer.listen(port, () => {
         console.log(`[API] Portal server listening on port ${port}`)
@@ -590,20 +645,6 @@ export function createApiService(
 
 // ---- yt-dlp helpers ----
 
-async function ytdlpDumpJson(url: string): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    let stdout = ''
-    let stderr = ''
-    const proc = spawn('yt-dlp', ['--dump-json', '--no-playlist', '--js-runtimes', 'node', url])
-    proc.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
-    proc.stderr.on('data', (d: Buffer) => { stderr += d.toString() })
-    proc.on('close', (code) => {
-      if (code !== 0) return reject(new Error(stderr || 'yt-dlp failed'))
-      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('Failed to parse yt-dlp output')) }
-    })
-  })
-}
-
 async function cacheThumbnail(thumbnailUrl: string, videoId: string, thumbnailDir: string): Promise<boolean> {
   if (!thumbnailUrl) return false
   const destPath = path.join(thumbnailDir, `${videoId}.jpg`)
@@ -621,7 +662,7 @@ async function cacheThumbnail(thumbnailUrl: string, videoId: string, thumbnailDi
   }
 }
 
-function runYtdlpJob(
+async function runYtdlpJob(
   jobId: number,
   url: string,
   title: string,
@@ -631,105 +672,77 @@ function runYtdlpJob(
   thumbnailDir: string,
   /** Starts copying to the other clocks; returns the copy job's id, if any. */
   copyToOthers: (item: MediaItem) => string | null
-): void {
+): Promise<void> {
+  ytdlpBusy = true
   updateImportJob(jobId, { status: 'downloading', progress_percent: 0 })
   broadcast('download_progress', { jobId, percent: 0, status: 'downloading' })
 
-  const tmpOutput = `/tmp/alarm-ytdlp-${jobId}.%(ext)s`
-  const proc = spawn('yt-dlp', [
-    '-x', '--audio-format', 'mp3', '--audio-quality', '128K',
-    '--add-metadata',
-    '--no-playlist',
-    '--js-runtimes', 'node',
-    '--progress', '--newline',
-    '-o', tmpOutput,
-    url,
-  ])
-
-  activeYtdlpProcess = proc
-
-  const progressRe = /\[download\]\s+([\d.]+)%/
-  let stdoutBuf = ''
-
-  proc.stdout.on('data', (d: Buffer) => {
-    stdoutBuf += d.toString()
-    const lines = stdoutBuf.split('\n')
-    stdoutBuf = lines.pop()!
-    for (const line of lines) {
-      const match = progressRe.exec(line)
-      if (match) {
-        const percent = Math.round(parseFloat(match[1]))
+  try {
+    await downloadAudio(url, `/tmp/alarm-ytdlp-${jobId}.%(ext)s`, {
+      onProgress: percent => {
         updateImportJob(jobId, { progress_percent: percent })
         broadcast('download_progress', { jobId, percent, status: 'downloading' })
-      }
-      if (line.includes('[ffmpeg]') || line.includes('Destination')) {
+      },
+      onConverting: () => {
         updateImportJob(jobId, { status: 'converting' })
         broadcast('download_progress', { jobId, percent: 99, status: 'converting' })
-      }
-      console.log('[yt-dlp stdout]', line)
-    }
-  })
-
-  proc.stderr.on('data', (d: Buffer) => {
-    console.error('[yt-dlp]', d.toString())
-  })
-
-  proc.on('close', async (code) => {
-    activeYtdlpProcess = null
+      },
+    })
+  } catch (err: unknown) {
+    const error = (err as Error).message
+    updateImportJob(jobId, { status: 'error', error_message: error })
+    broadcast('download_error', { jobId, error })
+    return
+  } finally {
+    ytdlpBusy = false
     runNextYtdlp()
-    console.log(`[yt-dlp] job ${jobId} exited with code ${code}`)
+  }
 
-    if (code !== 0) {
-      updateImportJob(jobId, { status: 'error', error_message: 'yt-dlp exited with code ' + code })
-      broadcast('download_error', { jobId, error: 'Download failed' })
-      return
-    }
-
+  try {
+    const tmpFile = `/tmp/alarm-ytdlp-${jobId}.mp3`
+    const destDir = path.join(mediaDir, category, artist)
+    await fsPromises.mkdir(destDir, { recursive: true })
+    const filename = `${slugify(title)}.mp3`
+    const destPath = path.join(destDir, filename)
+    console.log(`[yt-dlp] moving ${tmpFile} → ${destPath}`)
     try {
-      const tmpFile = `/tmp/alarm-ytdlp-${jobId}.mp3`
-      const destDir = path.join(mediaDir, category, artist)
-      await fsPromises.mkdir(destDir, { recursive: true })
-      const filename = `${slugify(title)}.mp3`
-      const destPath = path.join(destDir, filename)
-      console.log(`[yt-dlp] moving ${tmpFile} → ${destPath}`)
-      try {
-        await fsPromises.rename(tmpFile, destPath)
-      } catch (renameErr: unknown) {
-        // rename fails cross-device; fall back to copy + unlink
-        if ((renameErr as NodeJS.ErrnoException).code === 'EXDEV') {
-          await fsPromises.copyFile(tmpFile, destPath)
-          await fsPromises.unlink(tmpFile)
-        } else {
-          throw renameErr
-        }
+      await fsPromises.rename(tmpFile, destPath)
+    } catch (renameErr: unknown) {
+      // rename fails cross-device; fall back to copy + unlink
+      if ((renameErr as NodeJS.ErrnoException).code === 'EXDEV') {
+        await fsPromises.copyFile(tmpFile, destPath)
+        await fsPromises.unlink(tmpFile)
+      } else {
+        throw renameErr
       }
-
-      // Check if thumbnail was cached during prefetch
-      const videoIdMatch = url.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)
-      const videoId = videoIdMatch?.[1]
-      const thumbnailFile = videoId ? path.join(thumbnailDir, `${videoId}.jpg`) : null
-      const thumbnailUrl = thumbnailFile && fs.existsSync(thumbnailFile)
-        ? `/media/.thumbnails/${videoId}.jpg`
-        : null
-
-      const mediaItem = insertMediaItem({
-        title,
-        artist,
-        category,
-        duration_seconds: 0,
-        file_path: destPath,
-        thumbnail_url: thumbnailUrl,
-        source_url: url,
-      })
-
-      updateImportJob(jobId, { status: 'complete', progress_percent: 100, media_item_id: mediaItem.id })
-      broadcast('download_complete', { jobId, mediaItem, copyJobId: copyToOthers(mediaItem) })
-    } catch (err: unknown) {
-      console.error('[yt-dlp] post-process error:', err)
-      updateImportJob(jobId, { status: 'error', error_message: (err as Error).message })
-      broadcast('download_error', { jobId, error: (err as Error).message })
     }
-  })
+
+    // Normally cached during prefetch
+    const videoIdMatch = url.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)
+    const videoId = videoIdMatch?.[1]
+    if (videoId) await cacheThumbnail(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, videoId, thumbnailDir)
+    const thumbnailFile = videoId ? path.join(thumbnailDir, `${videoId}.jpg`) : null
+    const thumbnailUrl = thumbnailFile && fs.existsSync(thumbnailFile)
+      ? `/media/.thumbnails/${videoId}.jpg`
+      : null
+
+    const mediaItem = insertMediaItem({
+      title,
+      artist,
+      category,
+      duration_seconds: 0,
+      file_path: destPath,
+      thumbnail_url: thumbnailUrl,
+      source_url: url,
+    })
+
+    updateImportJob(jobId, { status: 'complete', progress_percent: 100, media_item_id: mediaItem.id })
+    broadcast('download_complete', { jobId, mediaItem, copyJobId: copyToOthers(mediaItem) })
+  } catch (err: unknown) {
+    console.error('[yt-dlp] post-process error:', err)
+    updateImportJob(jobId, { status: 'error', error_message: (err as Error).message })
+    broadcast('download_error', { jobId, error: (err as Error).message })
+  }
 }
 
 // ---- USB Sync helpers ----

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { MediaItem } from '../../types/portal.types'
 import { TrackEditModal } from './TrackEditModal'
+import { LyricsModal } from './LyricsModal'
 
 interface Props {
   item: MediaItem
@@ -19,6 +20,7 @@ function formatDuration(s: number): string {
 
 export function TrackCard({ item, onDelete, onUpdate, selection }: Props) {
   const [editing, setEditing] = useState(false)
+  const [showLyrics, setShowLyrics] = useState(false)
   const [audioEl] = useState(() => typeof Audio !== 'undefined' ? new Audio() : null)
   const [playing, setPlaying] = useState(false)
 
@@ -33,6 +35,11 @@ export function TrackCard({ item, onDelete, onUpdate, selection }: Props) {
       audioEl.onended = () => setPlaying(false)
       setPlaying(true)
     }
+  }
+
+  function openLyrics() {
+    if (playing) togglePlay()
+    setShowLyrics(true)
   }
 
   function handleDelete() {
@@ -78,9 +85,11 @@ export function TrackCard({ item, onDelete, onUpdate, selection }: Props) {
         <button onClick={togglePlay} style={styles.btn} title={playing ? 'Pause' : 'Play'}>
           {playing ? '⏸' : '▶'}
         </button>
+        {item.category !== 'audiobooks' && <button onClick={openLyrics} style={styles.btn} title="Lyrics">🎤</button>}
         <button onClick={() => setEditing(true)} style={styles.btn} title="Edit">✏️</button>
         <button onClick={handleDelete} style={{ ...styles.btn, color: '#f38ba8' }} title="Delete">🗑</button>
       </div>
+      {showLyrics && <LyricsModal item={item} onClose={() => setShowLyrics(false)} />}
       {editing && (
         <TrackEditModal
           item={item}

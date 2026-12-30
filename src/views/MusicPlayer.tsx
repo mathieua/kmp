@@ -4,6 +4,7 @@ import { usePlayback } from '../hooks/useAudio'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { HeaderActions } from '../components/HeaderActions'
 import { SleepTimerButton } from '../components/SleepTimerButton'
+import { KaraokeButton } from '../components/KaraokeButton'
 import { Slider } from '../components/Slider'
 import { CircleBtn, IconMoon, IconMusic, IconPlay, IconPause, IconSkipBack, IconSkipFwd } from '../components/Icons'
 import { artworkUrl, formatTime } from '../lib/media'
@@ -48,6 +49,7 @@ export function MusicPlayer({ palette, lang, onNavigate }: MusicPlayerProps) {
         onBack={() => onNavigate('library')}
         right={
           <HeaderActions onNavigate={onNavigate}>
+            <KaraokeButton lang={lang} className="mic-btn" iconSize="var(--icon)" onNavigate={onNavigate} />
             <SleepTimerButton lang={lang} className="timer-pill" iconSize="var(--icon-sm)" />
           </HeaderActions>
         }

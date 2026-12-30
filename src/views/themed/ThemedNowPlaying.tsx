@@ -7,6 +7,7 @@ import { skinFor } from '../../themes'
 import { IconBack, IconMoon } from '../../components/Icons'
 import { Next, Note, Play, Previous } from '../../themes/icons'
 import { SleepTimerButton } from '../../components/SleepTimerButton'
+import { KaraokeButton } from '../../components/KaraokeButton'
 import { useDrag } from '../../themes/useDrag'
 import { useLang } from '../../themes/lang'
 import { MoodFade, Screen } from './Stage'
@@ -42,6 +43,7 @@ export function ThemedNowPlaying({ theme, mood, onNavigate, onVolume }: Props) {
               <button className="ts-btn ts-np-back" aria-label={say('Retour', 'Back')} onClick={() => onNavigate('library')}><IconBack size={26} /></button>
               <div className="ts-np-label">{skin.labelIcon}{look.theme.copy.nowPlaying}</div>
               <div className="ts-np-time ts-drag" role="button" aria-label={say('Horloge', 'Clock')} onClick={() => onNavigate('clock')}>{hhmm(now)}</div>
+              <KaraokeButton lang={lang} className="ts-btn ts-np-mic" iconSize={26} onNavigate={onNavigate} />
             </div>
             <div className="ts-np-main">
               <div className="ts-cover ts-np-cover" data-slot="cover" role="button" aria-label={say('Musique', 'Music')} onClick={() => onNavigate('library')}>

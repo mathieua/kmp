@@ -7,6 +7,7 @@ A Raspberry Pi-based alarm clock for kids with a touchscreen UI and a parent por
 **Alarm clock UI** (runs on the Pi's touchscreen)
 - Clock display with date
 - Music player — browse and play MP3s by artist/category, album artwork, swipe navigation
+- Karaoke — full-screen lyrics that follow the song
 - USB Sync tab — appears automatically when an MP3 player is plugged in, syncs your library to the device
 - Idle screen dimming after 30 seconds
 
@@ -139,6 +140,20 @@ media/
   audiobooks/
   podcasts/
 ```
+
+## Karaoke
+
+A song with synced lyrics has a microphone button on the player, which opens the words full screen.
+The clock looks its songs up on [LRCLIB](https://lrclib.net) in the background (this sends their titles
+and artists there) and keeps the result, so it works offline afterwards. Audiobooks are skipped.
+
+Timed lyrics are picked automatically only when the title and length (within 3 seconds) match,
+and the artist matches when known. The microphone next to a song in the portal's Library lets you
+choose another version, paste the words, time them by tapping along, or shift them earlier or later.
+Copying a song to another clock brings along the lyrics you edited.
+
+See `electron/services/lyrics.ts`; the position in the song comes from ffplay's own clock
+(`followClock` in `audio.ts`). Tests: `npm run build && ELECTRON_RUN_AS_NODE=1 npx electron --test scripts/lyrics.test.js`.
 
 ## Sleep Sounds
 

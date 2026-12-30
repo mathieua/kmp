@@ -113,7 +113,9 @@ echo "npm version: $(npm --version)"
 
 # Step 7: Install yt-dlp (for YouTube import feature)
 print_step "Installing yt-dlp..."
-sudo pip3 install yt-dlp --break-system-packages || sudo pip3 install yt-dlp
+# default + deno: YouTube needs yt-dlp's solver scripts and a JavaScript runtime.
+# yt-dlp only accepts Node 22 or later, so it gets Deno and our Node 20 stays.
+sudo pip3 install -U 'yt-dlp[default,deno]' --break-system-packages || sudo pip3 install -U 'yt-dlp[default,deno]'
 
 # Step 8: Configure raspi-config settings
 print_step "Configuring Raspberry Pi settings..."

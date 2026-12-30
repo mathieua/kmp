@@ -2,7 +2,8 @@ import { nativeImage } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import { render, tone, NoteEvent } from '../services/alarmSounds'
-import { insertMediaItem, mediaItemExistsByPath } from '../services/database'
+import { getLyrics, insertMediaItem, mediaItemExistsByPath, saveLyrics } from '../services/database'
+import { formatLrc } from '../services/lrc'
 
 // Three traditional tunes, synthesized so nothing has to be downloaded.
 const C = 261.63, D = 293.66, E = 329.63, F = 349.23, G = 392, A = 440, LOW_G = 196
@@ -31,6 +32,9 @@ const TUNES: { title: string; color: [number, number, number]; notes: [number, n
     ],
   },
 ]
+
+/** For the karaoke screen: one line per 8 beats of Frère Jacques. */
+const WORDS = ['Frère Jacques, frère Jacques', 'Dormez-vous ? Dormez-vous ?', 'Sonnez les matines, sonnez les matines', 'Ding, dang, dong. Ding, dang, dong.']
 
 const BEAT = 0.5
 const REPEATS = 4
@@ -78,4 +82,8 @@ export function registerSamples(dir: string): void {
       thumbnail_url: null, source_url: null,
     })
   }
+  const sung = path.join(dir, `${TUNES[0].title}.wav`)
+  if (getLyrics(sung)) return
+  const lines = Array.from({ length: REPEATS * WORDS.length }, (_, i) => ({ time: i * 8 * BEAT, text: WORDS[i % WORDS.length] }))
+  saveLyrics({ file_path: sung, text: formatLrc(lines), offset_ms: 0, source: 'manual', checked_at: Date.now() })
 }

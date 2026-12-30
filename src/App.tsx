@@ -3,6 +3,7 @@ import { Clock } from './views/Clock'
 import { Alarms } from './views/Alarms'
 import { Library } from './views/Library'
 import { MusicPlayer } from './views/MusicPlayer'
+import { Karaoke } from './views/Karaoke'
 import { Settings } from './views/Settings'
 import { DimmedClock } from './views/DimmedClock'
 import { WifiSetup } from './views/WifiSetup'
@@ -109,6 +110,8 @@ export const STRINGS = {
     turningOff: 'Turning off…', restarting: 'Restarting…',
     safeToSwitchOff: 'When the screen goes dark, you can switch off the battery.',
     keepHolding: 'Keep holding to turn off', letGoToCancel: 'Let go to cancel',
+    karaoke: 'Karaoke', noLyrics: 'No lyrics for this song', back: 'Back',
+    play: 'Play', pause: 'Pause', previousSong: 'Previous', nextSong: 'Next',
   },
   fr: {
     alarms: 'Alarmes', music: 'Lecteur', playlists: 'Playlists',
@@ -149,6 +152,8 @@ export const STRINGS = {
     turningOff: 'Extinction…', restarting: 'Redémarrage…',
     safeToSwitchOff: 'Quand l\'écran est noir, vous pouvez couper la batterie.',
     keepHolding: 'Maintenez pour éteindre', letGoToCancel: 'Relâchez pour annuler',
+    karaoke: 'Karaoké', noLyrics: 'Pas de paroles pour cette chanson', back: 'Retour',
+    play: 'Lecture', pause: 'Pause', previousSong: 'Précédent', nextSong: 'Suivant',
   },
 } as const
 export type Lang = keyof typeof STRINGS
@@ -201,7 +206,7 @@ function Stage({ children, style }: { children: React.ReactNode; style?: React.C
 }
 
 // ── Routes ─────────────────────────────────────────────────────────────────
-export type Route = 'clock' | 'alarms' | 'library' | 'player' | 'settings' | 'wifi' | 'battery' | 'name'
+export type Route = 'clock' | 'alarms' | 'library' | 'player' | 'karaoke' | 'settings' | 'wifi' | 'battery' | 'name'
 
 // ── App ────────────────────────────────────────────────────────────────────
 function App() {
@@ -451,6 +456,8 @@ function App() {
             onWake={wake}
           />
         )
+      ) : route === 'karaoke' ? (
+        <Karaoke lang={lang} background={theme ? undefined : palette.music} onNavigate={navigate} onKeepAwake={setKeepAwake} />
       ) : theme && route === 'clock' ? (
         <ThemedPart lang={lang}>
           <ThemedClock theme={theme} mood={mood} childName={themeState.childName} hours={themeState} alarms={alarms} onNavigate={navigate} onVolume={showVolume} />

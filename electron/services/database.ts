@@ -115,6 +115,16 @@ export function initDatabase(dataDir: string, migrationsDir?: string): void {
       artist TEXT,
       album TEXT
     );
+
+    -- One row per song that was looked up. No text = nothing was found, or the
+    -- parent removed it. A lookup never replaces "manual" rows.
+    CREATE TABLE IF NOT EXISTS lyrics (
+      file_path TEXT PRIMARY KEY,
+      text TEXT,
+      offset_ms INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'auto' CHECK(source IN ('auto', 'manual')),
+      checked_at INTEGER NOT NULL
+    );
   `)
 
   // Migrate existing alarms table if sound_path column is missing
@@ -197,6 +207,7 @@ export function deleteMediaItem(id: number): void {
   db.transaction(() => {
     // An import job still pointing at the song would block its deletion.
     db.prepare('UPDATE import_jobs SET media_item_id = NULL WHERE media_item_id = ?').run(id)
+    db.prepare('DELETE FROM lyrics WHERE file_path = (SELECT file_path FROM media_items WHERE id = ?)').run(id)
     db.prepare('DELETE FROM media_items WHERE id = ?').run(id)
   })()
 }
@@ -388,6 +399,33 @@ export function upsertTrackMeta(meta: TrackMeta): void {
     ON CONFLICT(file_path) DO UPDATE SET
       mtime_ms = @mtime_ms, size = @size, duration = @duration, artist = @artist, album = @album
   `).run(meta)
+}
+
+// ---- Lyrics ----
+
+export interface LyricsRow {
+  file_path: string
+  /** LRC, or plain words when nobody timed them yet. Null = none found, or removed by the parent. */
+  text: string | null
+  /** Added to every line's time; positive = later. */
+  offset_ms: number
+  source: 'auto' | 'manual'
+  checked_at: number
+}
+
+export function getLyrics(filePath: string): LyricsRow | undefined {
+  return db.prepare('SELECT * FROM lyrics WHERE file_path = ?').get(filePath) as LyricsRow | undefined
+}
+
+export function saveLyrics(row: LyricsRow): void {
+  db.prepare(`
+    INSERT OR REPLACE INTO lyrics (file_path, text, offset_ms, source, checked_at)
+    VALUES (@file_path, @text, @offset_ms, @source, @checked_at)
+  `).run(row)
+}
+
+export function deleteLyrics(filePath: string): void {
+  db.prepare('DELETE FROM lyrics WHERE file_path = ?').run(filePath)
 }
 
 // ---- Playlists ----

@@ -31,7 +31,7 @@ export function CategoryTabs({ active, onChange }: Props) {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  tabs: { display: 'flex', gap: 8, marginBottom: 24 },
+  tabs: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
   tab: {
     padding: '8px 20px',
     borderRadius: 8,

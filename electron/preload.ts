@@ -16,6 +16,7 @@ export interface PlaybackState {
   isPlaying: boolean
   currentTrack: Track | null
   position: number
+  advancing: boolean
   duration: number
   volume: number
   queue: Track[]
@@ -63,6 +64,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('audio:trackEnded', listener)
       return () => ipcRenderer.removeListener('audio:trackEnded', listener)
     },
+  },
+
+  // Synced lyrics, for the karaoke screen
+  lyrics: {
+    get: (filePath: string) => ipcRenderer.invoke('lyrics:get', filePath),
+    onChanged: (callback: (filePath: string) => void) => subscribe('lyrics:changed', callback),
   },
 
   // Alarm controls

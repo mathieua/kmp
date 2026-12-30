@@ -56,7 +56,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
   const {
     tracks, isLoading, player, views, chosen, playlist, songs, artists, albums, results,
     count, artistName, albumName, selectedGroup, inDetail, searching, title, tabs,
-    tab, goTab, query, setQuery, kbOpen, setKbOpen, setArtist, setAlbum,
+    tab, goTab, query, setQuery, kbOpen, setKbOpen, openArtist, openAlbum, openSearch, closeSearch,
     openSleep, openPicker, closePicker, choosePlaylist, back, play,
   } = useLibraryBrowser(lang, onNavigate)
 
@@ -88,7 +88,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
   const groupGrid = (groups: Group[], kind: 'artist' | 'album') => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--gap-xs)' }}>
       {groups.map((g, i) => (
-        <ListRow key={g.name || '__none'} onClick={() => (kind === 'artist' ? setArtist(g.name) : setAlbum(g.name))}>
+        <ListRow key={g.name || '__none'} onClick={() => (kind === 'artist' ? openArtist(g.name) : openAlbum(g.name))}>
           <Art src={firstArtwork(g.tracks)} index={i} size="var(--thumb)" radius={kind === 'artist' ? '50%' : 'var(--r-xs)'}>
             <span style={{ fontSize: 'var(--fs-h3)', fontWeight: 800 }}>
               {(kind === 'artist' ? artistName(g.name) : albumName(g.name)).charAt(0).toUpperCase()}
@@ -116,6 +116,28 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
     </div>
   )
 
+  const section = (label: string, content: React.ReactNode) => (
+    <div style={{ marginBottom: 'var(--gap-sm)' }}>
+      <div style={{ color: '#fff', fontSize: 'var(--fs-sm)', fontWeight: 800, marginBottom: 'var(--gap-xs)' }}>{label}</div>
+      {content}
+    </div>
+  )
+
+  const searchResults = () => {
+    const { artists, albums, songs: found } = results
+    if (artists.length + albums.length + found.length === 0) return empty(t(lang, 'noResults'))
+    if (artists.length + albums.length === 0) return trackList(found)
+    return (
+      <>
+        {artists.length > 0 && section(t(lang, 'artists'), groupGrid(artists, 'artist'))}
+        {albums.length > 0 && section(t(lang, 'albums'), groupGrid(albums, 'album'))}
+        {found.length > 0 && section(t(lang, 'yourSongs'), trackList(found))}
+      </>
+    )
+  }
+
+  const searchButton = <CircleBtn onClick={openSearch}><IconSearch size="var(--icon)" /></CircleBtn>
+
   const shell = (children: React.ReactNode) => (
     <div style={{
       width: '100%', height: '100%', background: palette.music,
@@ -130,7 +152,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
         <ScreenHeader title={t(lang, 'playlists')}
           // The picker is the top level, so Back always goes to the clock.
           onBack={closePicker}
-          right={<HeaderActions onNavigate={onNavigate} />} />
+          right={<HeaderActions onNavigate={onNavigate}>{searchButton}</HeaderActions>} />
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--gap-sm)' }}>
           {views.map(p => (
             <ListRow key={p.id} active={chosen?.id === p.id} onClick={() => choosePlaylist(p.id)}>
@@ -154,7 +176,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
   let body: React.ReactNode
   if (isLoading && tracks.length === 0) {
     body = empty('…')
-  } else if (songs.length === 0) {
+  } else if ((tab === 'search' ? tracks : songs).length === 0) {
     body = empty(t(lang, 'noMusic'), t(lang, 'addMusicHint'))
   } else if (selectedGroup) {
     body = trackList(selectedGroup.tracks)
@@ -166,7 +188,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
     body = groupGrid(albums, 'album')
   } else {
     body = query
-      ? (results.length ? trackList(results) : empty(t(lang, 'noResults')))
+      ? searchResults()
       : empty(t(lang, 'search'), t(lang, 'searchHint'))
   }
 
@@ -189,7 +211,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
         )}
       </div>
       {kbOpen && (
-        <button onClick={() => { setKbOpen(false); if (!query) goTab('songs') }} style={{
+        <button onClick={() => { setKbOpen(false); if (!query) closeSearch() }} style={{
           height: 'var(--btn-sm)', padding: '0 var(--gap)', borderRadius: 999, border: 'none',
           background: '#fff', color: palette.accentPlay, fontWeight: 800, fontSize: 'var(--fs-body)', cursor: 'pointer',
         }}>{t(lang, 'done')}</button>
@@ -203,7 +225,7 @@ export function Library({ palette, lang, onNavigate }: LibraryProps) {
         <>
           <ScreenHeader title={title} onBack={back} right={
             <HeaderActions onNavigate={onNavigate}>
-              {playlist.id !== 'sleep' && <CircleBtn onClick={openSleep}><IconMoon size="var(--icon)" /></CircleBtn>}
+              {inDetail ? searchButton : <CircleBtn onClick={openSleep}><IconMoon size="var(--icon)" /></CircleBtn>}
               <CircleBtn onClick={openPicker}><IconList size="var(--icon)" /></CircleBtn>
             </HeaderActions>
           } />
