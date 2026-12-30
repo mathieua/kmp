@@ -1,4 +1,4 @@
-import type { MediaItem, ImportJob, YoutubePrefetch, UsbDevice, SyncDiff, UpdateStatus, ThemeSettings, ThemeStatus, PeerDevice, CopyJob, UploadedItem } from '../types/portal.types'
+import type { MediaItem, ImportJob, YoutubePrefetch, UsbDevice, SyncDiff, UpdateStatus, ThemeSettings, ThemeStatus, PeerDevice, CopyJob, UploadedItem, LyricsCandidate, SongLyrics } from '../types/portal.types'
 
 const BASE = '/api/portal'
 
@@ -46,6 +46,23 @@ export const portalApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }).then(r => json<MediaItem>(r)),
+
+  // Lyrics
+  getLyrics: (id: number) =>
+    fetch(`${BASE}/media/${id}/lyrics`).then(r => json<SongLyrics>(r)),
+
+  saveLyrics: (id: number, text: string | null, offsetMs: number) =>
+    fetch(`${BASE}/media/${id}/lyrics`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, offsetMs }),
+    }).then(r => json<SongLyrics>(r)),
+
+  searchLyrics: async (title: string, artist: string) => {
+    const res = await fetch(`${BASE}/lyrics/search${qs({ title, artist: artist || undefined })}`)
+    if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`)
+    return res.json() as Promise<LyricsCandidate[]>
+  },
 
   getCategories: () =>
     fetch(`${BASE}/categories`).then(r => json<{ category: string; count: number }[]>(r)),

@@ -7,7 +7,7 @@ import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import { pipeline } from 'stream/promises'
-import { getDeviceId, getMediaItem, getMediaItems, getThemeSettings, insertMediaItem, mediaItemExistsByPath, MediaItem } from './database'
+import { getDeviceId, getLyrics, getMediaItem, getMediaItems, getThemeSettings, insertMediaItem, mediaItemExistsByPath, MediaItem } from './database'
 
 /**
  * Copying songs between the clocks of one home.
@@ -164,16 +164,19 @@ export class PeerService {
 
       const res = await fetch(`${peer.origin}/api/portal/media`, { signal: AbortSignal.timeout(10_000) })
       if (!res.ok) throw new Error(`Could not read its library (HTTP ${res.status})`)
-      const theirs = await res.json() as Song[]
+      const theirs = await res.json() as (Song & { id: number })[]
 
       for (const item of items) {
-        if (theirs.some(song => isSameSong(song, item))) {
+        const same = theirs.find(song => isSameSong(song, item))
+        if (same) {
+          await this.sendLyrics(peer, item, same.id)
           target.skipped++
           continue
         }
         try {
-          await this.sendSong(peer, item)
-          theirs.push(item)
+          const id = await this.sendSong(peer, item)
+          theirs.push({ ...item, id })
+          await this.sendLyrics(peer, item, id)
           target.copied++
         } catch (err) {
           // One bad song shouldn't stop the rest; a full or vanished clock should.
@@ -194,7 +197,8 @@ export class PeerService {
     }
   }
 
-  private async sendSong(peer: Peer, item: MediaItem): Promise<void> {
+  /** Returns the song's id on the other clock. */
+  private async sendSong(peer: Peer, item: MediaItem): Promise<number> {
     const { size } = await fsPromises.stat(item.file_path)
     const thumbnail = item.thumbnail_url ? path.basename(item.thumbnail_url) : null
     if (thumbnail && THUMBNAIL_NAME.test(thumbnail)) await this.sendThumbnail(peer, thumbnail)
@@ -207,11 +211,31 @@ export class PeerService {
       title: item.title, artist: item.artist, category: item.category, duration_seconds: item.duration_seconds,
       thumbnail_url: item.thumbnail_url, source_url: item.source_url, relativePath,
     }
-    await postFile(`${peer.origin}/api/portal/devices/receive`, item.file_path, {
+    return postFile(`${peer.origin}/api/portal/devices/receive`, item.file_path, {
       'Content-Type': 'audio/mpeg',
       'Content-Length': String(size),
       'X-Song': encodeURIComponent(JSON.stringify(info)),
     })
+  }
+
+  /**
+   * What the parent chose or timed by hand, unless they also did so over there.
+   * The rest the other clock finds by itself. Best effort: an older clock has no lyrics.
+   */
+  private async sendLyrics(peer: Peer, item: MediaItem, theirId: number): Promise<void> {
+    const ours = getLyrics(item.file_path)
+    if (ours?.source !== 'manual') return
+    const url = `${peer.origin}/api/portal/media/${theirId}/lyrics`
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+      if (!res.ok || (await res.json() as { source?: string }).source === 'manual') return
+      await fetch(url, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ text: ours.text, offsetMs: ours.offset_ms }),
+      })
+    } catch (err) {
+      console.warn(`[Peers] lyrics of "${item.title}" not sent:`, (err as Error).message)
+    }
   }
 
   /** Best effort: a song without its picture is still a song. */
@@ -400,8 +424,8 @@ function freePath(wanted: string): string {
   return candidate
 }
 
-/** Streams the file, so an audiobook never sits in the Pi's memory. */
-function postFile(url: string, filePath: string, headers: Record<string, string>): Promise<void> {
+/** Streams the file, so an audiobook never sits in the Pi's memory. Returns the new song's id. */
+function postFile(url: string, filePath: string, headers: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {
     const file = fs.createReadStream(filePath)
     const req = http.request(url, { method: 'POST', headers, timeout: STALL_TIMEOUT_MS }, res => {
@@ -411,7 +435,9 @@ function postFile(url: string, filePath: string, headers: Record<string, string>
       res.on('error', reject)
       res.on('end', () => {
         file.destroy()
-        if (res.statusCode === 201) return resolve()
+        if (res.statusCode === 201) {
+          try { return resolve(Number((JSON.parse(body) as { id?: number }).id)) } catch { return reject(new Error('Unexpected answer from this clock')) }
+        }
         let message = `HTTP ${res.statusCode}`
         try { message = (JSON.parse(body) as { error?: string }).error ?? message } catch { /* not JSON */ }
         reject(new RefusedError(res.statusCode ?? 0, message))

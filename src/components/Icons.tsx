@@ -130,6 +130,9 @@ export const IconClose = (p: IconProps) => (
   </Icon>
 )
 
+export const IconMic = (p: IconProps) => (
+  <Icon {...p}><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></Icon>
+)
 export const IconMoon = (p: IconProps) => (
   <Icon {...p}><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></Icon>
 )

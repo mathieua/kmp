@@ -5,6 +5,7 @@ const initialState: PlaybackState = {
   isPlaying: false,
   currentTrack: null,
   position: 0,
+  advancing: false,
   duration: 0,
   volume: 50,
   queue: [],

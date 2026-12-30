@@ -118,7 +118,8 @@
 .ts .ts-np-volume { padding: 0; display: flex; align-items: center; gap: 12px; }
 .ts .ts-timer { height: 56px; padding: 0 18px 0 14px; border-radius: 999px; background: rgba(255,255,255,0.14); display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; white-space: nowrap; }
 .ts .ts-timer[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
-.ts .ts-np-back { width: 52px; height: 52px; margin: -14px 0; }
+.ts .ts-np-back, .ts .ts-np-mic { width: 52px; height: 52px; margin: -14px 0; }
+.ts .ts-np-mic { margin-left: 16px; }
 /* Drag areas are taller than what they show, for small fingers. */
 .ts-drag { position: relative; touch-action: none; cursor: pointer; }
 .ts-drag::after { content: ''; position: absolute; inset: -14px 0; }
@@ -126,6 +127,7 @@
 [data-theme="stade"] .ts-np-body { padding: 28px 32px 28px 48px; }
 [data-theme="stade"] .ts-np-head { justify-content: flex-start; gap: 16px; }
 [data-theme="stade"] .ts-np-label { display: block; background: var(--accent); color: #FFFFFF; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 14px; letter-spacing: 0.12em; }
+[data-theme="stade"].ts .ts-np-mic { margin-left: 0; }
 [data-theme="stade"] .ts-np-time { font-weight: 400; font-size: 32px; line-height: 1; }
 [data-theme="stade"] .ts-np-main { gap: 32px; margin-top: 22px; }
 [data-theme="stade"] .ts-np-cover { border: 3px solid var(--ink); }

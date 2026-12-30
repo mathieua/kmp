@@ -12,6 +12,17 @@ export interface MediaItem {
   created_at: string
 }
 
+export type { LyricsCandidate } from '../../../electron/services/lrc'
+
+export interface SongLyrics {
+  /** LRC when synced, otherwise the words alone. */
+  text: string | null
+  /** Positive = shown later. */
+  offsetMs: number
+  source: 'auto' | 'manual' | null
+  synced: boolean
+}
+
 export interface ImportJob {
   id: number
   youtube_url: string

@@ -17,6 +17,10 @@ const COLD_AMP_DELAY_MS = 1000  // amp has to be woken up
 const WARM_DELAY_MS = 350       // amp already on — only covers the stream-volume lookup
 const NO_AMP_DELAY_MS = 250     // no I2S amp on this unit
 const STREAM_LOOKUP_TIMEOUT_MS = 3000
+/** After a pause ffplay's clock is wrong until it has played some sound again. */
+const RESUME_SETTLE_MS = 300
+/** An ffplay that hasn't reported its clock by then never will. */
+const CLOCK_TIMEOUT_MS = 3000
 
 /** What counts as a song in the media folder. */
 export const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.ogg', '.wav', '.flac']
@@ -45,6 +49,8 @@ export interface PlaybackState {
   isMuted: boolean
   currentTrack: Track | null
   position: number
+  /** The song itself is sounding: false while paused, and while it starts up. */
+  advancing: boolean
   duration: number
   volume: number
   queue: Track[]
@@ -68,6 +74,7 @@ export class AudioService extends EventEmitter {
     isMuted: false,
     currentTrack: null,
     position: 0,
+    advancing: false,
     duration: 0,
     volume: 70,
     queue: [],
@@ -76,6 +83,9 @@ export class AudioService extends EventEmitter {
   }
   private sleepInterval: NodeJS.Timeout | null = null
   private positionInterval: NodeJS.Timeout | null = null
+  /** Where the song was at a known moment; null while it isn't advancing. */
+  private anchor: { position: number; at: number } | null = null
+  private ignoreClockUntil = 0
   private mediaDir: string
   // Bumped on every play(); lets a superseded call (rapid skipping) bail out
   // after each await instead of spawning a second ffplay.
@@ -93,7 +103,7 @@ export class AudioService extends EventEmitter {
   }
 
   getState(): PlaybackState {
-    return { ...this.state }
+    return { ...this.state, position: this.livePosition(), advancing: this.anchor !== null }
   }
 
   async scanMedia(): Promise<Track[]> {
@@ -175,6 +185,7 @@ export class AudioService extends EventEmitter {
     }
 
     if (track || opts.startAt !== undefined) {
+      this.stopPositionTracking()
       if (track) {
         this.state.currentTrack = track
         this.state.duration = track.duration ?? 0
@@ -222,12 +233,14 @@ export class AudioService extends EventEmitter {
     // Loops repeat inside the filter: ffplay's own -loop starts the filters
     // over, so every round would begin with the padding again.
     const loop = current.loop ? `aloop=loop=-1:size=${wavSamples(current.filepath)},` : ''
-    const args = ['-nodisp', '-autoexit', '-loglevel', 'quiet', '-af', `${loop}adelay=${delayMs}|${delayMs}`]
+    // -stats: report the playback clock, see followClock
+    const args = ['-nodisp', '-autoexit', '-loglevel', 'quiet', '-stats', '-af', `${loop}adelay=${delayMs}|${delayMs}`]
     if (startAt && !current.loop) args.push('-ss', String(startAt))
     args.push(current.filepath)
 
     const proc = spawn('ffplay', args)
     this.player = proc
+    const hasClock = this.followClock(proc, seq, startAt ?? 0, delayMs / 1000)
 
     proc.on('close', (code) => {
       if (this.player !== proc) return    // killed on purpose / superseded
@@ -283,8 +296,7 @@ export class AudioService extends EventEmitter {
     this.state.isPlaying = true
     this.emit('stateChange', this.getState())
 
-    // Track position (approximate since ffplay doesn't report it easily)
-    this.startPositionTracking()
+    this.startPositionTracking(hasClock)
   }
 
   /** Jump to `seconds` — ffplay can't seek externally, so this restarts it at that offset. */
@@ -312,6 +324,7 @@ export class AudioService extends EventEmitter {
       this.setAmpSD(false)                  // amp off while I2S still running
       await new Promise<void>(resolve => setTimeout(resolve, 50))
       this.player.kill('SIGSTOP')
+      this.ignoreClockUntil = Infinity
       this.state.isPlaying = false
       this.stopPositionTracking()
       this.emit('stateChange', this.getState())
@@ -322,6 +335,7 @@ export class AudioService extends EventEmitter {
     if (this.player && !this.state.isPlaying) {
       this.setAlsaVolume(0)
       this.player.kill('SIGCONT')           // I2S resumes
+      this.ignoreClockUntil = performance.now() + RESUME_SETTLE_MS
       await new Promise<void>(resolve => setTimeout(resolve, 50))
       this.setAmpSD(true)                   // amp on once BCLK is stable again
       setTimeout(() => this.setAlsaVolume(this.outputVolume()), 50)
@@ -449,7 +463,7 @@ export class AudioService extends EventEmitter {
     if (this.state.queue.length === 0) return
 
     // If more than 3 seconds in, restart current track
-    if (this.state.position > 3) {
+    if (this.livePosition() > 3) {
       await this.play(this.state.currentTrack!)
       return
     }
@@ -625,17 +639,51 @@ export class AudioService extends EventEmitter {
   // Position tracking
   // ---------------------------------------------------------------------------
 
-  protected startPositionTracking(): void {
-    this.stopPositionTracking()
+  private livePosition(): number {
+    if (!this.anchor) return this.state.position
+    return this.anchor.position + (performance.now() - this.anchor.at) / 1000
+  }
+
+  /**
+   * ffplay reports what is coming out of the speaker about 30 times a second,
+   * as "  12.34 M-A: …" ("nan" until there is sound). That includes the
+   * silence padded before the song. Returns whether it has reported yet.
+   */
+  private followClock(proc: ChildProcess, seq: number, startAt: number, silence: number): () => boolean {
+    let reported = false
+    this.ignoreClockUntil = 0
+    proc.stderr?.on('data', (data: Buffer) => {
+      const clock = [...data.toString().matchAll(/(-?\d+\.\d+) M-A:/g)].pop()
+      if (!clock || seq !== this.playSeq || this.player !== proc) return
+      reported = true
+      if (performance.now() < this.ignoreClockUntil) return
+      const position = Number(clock[1]) - silence
+      if (position < startAt) return   // still in the silence
+      const starting = this.anchor === null
+      this.anchor = { position, at: performance.now() }
+      if (starting) this.emit('stateChange', this.getState())
+    })
+    return () => reported
+  }
+
+  /** With `hasClock`, followClock says when the song starts; otherwise it is taken to start now. */
+  protected startPositionTracking(hasClock?: () => boolean): void {
+    if (this.positionInterval) clearInterval(this.positionInterval)
+    const startNow = () => { this.anchor = { position: this.state.position, at: performance.now() } }
+    if (!hasClock && !this.anchor) {
+      startNow()
+      this.emit('stateChange', this.getState())
+    }
+    const giveUpAt = performance.now() + CLOCK_TIMEOUT_MS
     this.positionInterval = setInterval(() => {
-      if (this.state.isPlaying) {
-        this.state.position += 1
-        this.emit('stateChange', this.getState())
-      }
+      if (!this.anchor && !hasClock?.() && performance.now() > giveUpAt) startNow()
+      if (this.anchor) this.emit('stateChange', this.getState())
     }, 1000)
   }
 
   protected stopPositionTracking(): void {
+    this.state.position = this.livePosition()
+    this.anchor = null
     if (this.positionInterval) {
       clearInterval(this.positionInterval)
       this.positionInterval = null

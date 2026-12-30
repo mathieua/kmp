@@ -405,3 +405,75 @@ button {
   font-weight: 800;
   cursor: pointer;
 }
+
+/* ── Karaoke ──────────────────────────────────────────────────────────────── */
+/* The themes set --ground, --ink…; the colour themes pass their own background. */
+.karaoke {
+  position: absolute;
+  inset: 0;
+  padding: var(--pad);
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink, #fff);
+  overflow: hidden;
+}
+.karaoke__head { display: flex; align-items: center; gap: var(--gap-sm); flex-shrink: 0; }
+.karaoke__head button {
+  width: var(--btn);
+  height: var(--btn);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+.karaoke__song {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-h3);
+  font-weight: 700;
+}
+.karaoke__song span { opacity: 0.75; }
+.karaoke__lines {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--pad);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.karaoke__now {
+  font-family: var(--display, inherit);
+  font-size: min(7.5vw, 12.5vh);
+  font-weight: 800;
+  line-height: 1.12;
+  animation: karaoke-in 0.18s ease-out;
+}
+.karaoke__now--long { font-size: min(5.25vw, 8.75vh); }
+.karaoke__near { min-height: 1.25em; font-size: var(--fs-h1); font-weight: 600; line-height: 1.25; opacity: 0.7; }
+.karaoke__near--past { opacity: 0.4; }
+@keyframes karaoke-in { from { transform: translateY(12%); opacity: 0.3; } }
+
+.mic-btn {
+  width: var(--btn);
+  height: var(--btn);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  cursor: pointer;
+}

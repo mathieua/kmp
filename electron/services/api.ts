@@ -15,6 +15,7 @@ import {
   initDatabase,
   getMediaItems,
   getMediaItem,
+  getLyrics,
   insertMediaItem,
   updateMediaItem,
   deleteMediaItem,
@@ -28,6 +29,8 @@ import {
   getPlaylists, getPlaylist, createPlaylist, renamePlaylist, deletePlaylist, setPlaylistItems,
 } from './database'
 import { syncMediaItems } from './mediaScan'
+import { LyricsService, MAX_LYRICS_CHARS, searchLyrics } from './lyrics'
+import { parseLrc } from './lrc'
 import { downloadAudio, fetchVideoInfo } from './youtube'
 
 const execAsync = promisify(exec)
@@ -130,7 +133,8 @@ export function createApiService(
   fs.mkdirSync(thumbnailDir, { recursive: true })
 
   initDatabase(dataDir, path.join(__dirname, '../../../migrations'))
-  syncMediaItems(mediaDir).catch(console.error)
+  const lyrics = new LyricsService()
+  syncMediaItems(mediaDir).then(() => lyrics.libraryChanged()).catch(console.error)
 
   const app = express()
   app.use(express.json())
@@ -142,7 +146,10 @@ export function createApiService(
   })
 
   // Copying songs to and from the other clocks of the home
-  const peers = new PeerService(mediaDir, mediaItem => broadcast('media_added', { mediaItem }))
+  const peers = new PeerService(mediaDir, mediaItem => {
+    broadcast('media_added', { mediaItem })
+    lyrics.libraryChanged()
+  })
   peers.registerRoutes(app)
 
   // Serve portal static files
@@ -239,7 +246,49 @@ export function createApiService(
     if (category && CATEGORIES.includes(category)) patch.category = category
 
     const updated = updateMediaItem(item.id, patch)
+    if (updated && (updated.title !== item.title || updated.artist !== item.artist)) lyrics.songRenamed(item.file_path)
     res.json(updated)
+  })
+
+  // ---- Lyrics ----
+
+  const lyricsInfo = (filePath: string) => {
+    const row = getLyrics(filePath)
+    const text = row?.text ?? null
+    return { text, offsetMs: row?.offset_ms ?? 0, source: row?.source ?? null, synced: !!text && parseLrc(text).length > 0 }
+  }
+
+  app.get('/api/portal/media/:id/lyrics', (req: Request, res: Response) => {
+    const item = getMediaItem(Number(req.params.id))
+    if (!item) return res.status(404).json({ error: 'Not found' })
+    res.json(lyricsInfo(item.file_path))
+  })
+
+  // Body: { text: string | null, offsetMs? }. Also called by another clock, after it copied a song here.
+  app.put('/api/portal/media/:id/lyrics', (req: Request, res: Response) => {
+    const item = getMediaItem(Number(req.params.id))
+    if (!item) return res.status(404).json({ error: 'Not found' })
+    const { text, offsetMs = 0 } = (req.body ?? {}) as { text?: unknown; offsetMs?: unknown }
+    if ((text !== null && typeof text !== 'string') || (text && text.length > MAX_LYRICS_CHARS)) {
+      return res.status(400).json({ error: 'Invalid lyrics' })
+    }
+    if (typeof offsetMs !== 'number' || !Number.isInteger(offsetMs) || Math.abs(offsetMs) > 600_000) {
+      return res.status(400).json({ error: 'Invalid offset' })
+    }
+    lyrics.setManual(item.file_path, text, offsetMs)
+    res.json(lyricsInfo(item.file_path))
+  })
+
+  // ?title=&artist= — every version the lyrics database has, for the parent to choose from
+  app.get('/api/portal/lyrics/search', async (req: Request, res: Response) => {
+    const { title, artist } = req.query
+    if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'title is required' })
+    try {
+      res.json(await searchLyrics({ title: title.trim(), artist: typeof artist === 'string' ? artist.trim() || undefined : undefined }))
+    } catch (err: unknown) {
+      console.warn('[lyrics] search failed:', (err as Error).message)
+      res.status(502).json({ error: 'The lyrics service is not answering. Try again in a moment.' })
+    }
   })
 
   app.get('/api/portal/categories', (_req: Request, res: Response) => {
@@ -345,7 +394,10 @@ export function createApiService(
     res.status(202).json({ jobId: job.id })
 
     ytdlpQueue.push(() => runYtdlpJob(job.id, url, title, artist, category, mediaDir, thumbnailDir,
-      item => peers.startCopy([item.id], copyTo)?.id ?? null))
+      item => {
+        lyrics.libraryChanged()
+        return peers.startCopy([item.id], copyTo)?.id ?? null
+      }))
     runNextYtdlp()
   })
 
@@ -397,6 +449,7 @@ export function createApiService(
       thumbnail_url: null,
       source_url: null,
     })
+    lyrics.libraryChanged()
     const copyJob = peers.startCopy([item.id], parseDeviceIds(req.body.copyTo))
     res.status(201).json({ ...item, copyJobId: copyJob?.id ?? null })
   })
@@ -537,6 +590,7 @@ export function createApiService(
   // ---- Start server ----
 
   return {
+    lyrics,
     start(port: number): void {
       httpServer.listen(port, () => {
         console.log(`[API] Portal server listening on port ${port}`)
