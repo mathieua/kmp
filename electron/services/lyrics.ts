@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events'
 import {
-  deleteLyrics, getLyrics, getMediaItems, getTrackMeta, saveLyrics, LyricsRow, MediaItem,
+  deleteLyrics, getLyrics, getMediaItem, getMediaItems, getTrackMeta, saveLyrics, LyricsRow, MediaItem,
 } from './database'
 import { probe } from './library'
 import { UNKNOWN_ARTIST } from './mediaScan'
@@ -131,8 +131,10 @@ export class LyricsService extends EventEmitter {
         if (match?.synced) break
       }
     }
-    // The parent may have saved their own, or deleted the song, in the meantime.
-    if (getLyrics(item.file_path)?.source === 'manual' || !getMediaItems().some(i => i.file_path === item.file_path)) return
+    // Don't save results for a song that changed while the request was in flight.
+    const current = getMediaItem(item.id)
+    if (!current || current.file_path !== item.file_path || current.title !== item.title || current.artist !== item.artist
+      || current.category === 'audiobooks' || getLyrics(item.file_path)?.source === 'manual') return
     saveLyrics({ file_path: item.file_path, text: match?.text ?? null, offset_ms: 0, source: 'auto', checked_at: Date.now() })
     this.emit('change', item.file_path)
   }

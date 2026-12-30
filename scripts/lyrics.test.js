@@ -49,6 +49,9 @@ test('only takes synced lyrics of the same song at the same length', () => {
   assert.equal(pickMatch([c('Yellow', 250), c('Yellow Submarine', 266)], search, 266), null)
   assert.equal(pickMatch([c('Yellow', 250), c('Yellow', 240, false)], search, 266).synced, false)
   assert.equal(pickMatch([c('Yellow', 266, false)], { title: 'Yellow' }, 266), null)
+  const other = { ...c('Yellow', 266.4), artist: 'B' }
+  assert.equal(pickMatch([other, c('Yellow', 266)], search, 266.4).artist, 'A')
+  assert.equal(pickMatch([other, { ...other, synced: false }], search, 266.4), null)
 })
 
 test('looks songs up, keeps what the parent saved, and forgets deleted songs', async t => {
@@ -88,6 +91,15 @@ test('looks songs up, keeps what the parent saved, and forgets deleted songs', a
   assert.ok(db.getLyrics(mine.file_path), 'renaming keeps the parent\'s lyrics')
   db.deleteMediaItem(song.id)
   assert.equal(db.getLyrics(song.file_path), undefined)
+
+  const renamed = add('Old Title')
+  globalThis.fetch = async () => {
+    db.updateMediaItem(renamed.id, { title: 'New Title' })
+    api.lyrics.songRenamed(renamed.file_path)
+    return new Response(JSON.stringify([{ trackName: 'Old Title', artistName: 'A', duration: 100, syncedLyrics: '[00:01.00]old' }]))
+  }
+  await api.lyrics.run()
+  assert.equal(db.getLyrics(renamed.file_path), undefined, 'an older request must not cache lyrics after a rename')
 })
 
 test('copying a song brings the lyrics the parent made, without replacing theirs', async t => {
@@ -132,7 +144,7 @@ test('copying a song brings the lyrics the parent made, without replacing theirs
 
 const hasFfplay = (() => { try { execFileSync('ffplay', ['-version'], { stdio: 'ignore' }); return true } catch { return false } })()
 
-test('the position follows the sound through start, seek and pause', { skip: !hasFfplay && 'ffplay is not installed' }, async t => {
+test('the position follows the sound through start, seek and pause', { skip: !hasFfplay && 'ffplay is not installed', timeout: 15_000 }, async t => {
   // Silent output, and no volume control to call.
   const bin = path.join(root, 'bin')
   fs.mkdirSync(bin)
@@ -167,4 +179,14 @@ test('the position follows the sound through start, seek and pause', { skip: !ha
   await audio.resume()
   await wait(500)
   near(audio.getState().position, position + 0.5)
+
+  let finishStartup
+  audio.waitForStreamId = () => new Promise(resolve => { finishStartup = resolve })
+  const restart = audio.seek(5)
+  while (!finishStartup) await wait(5)
+  await audio.pause()
+  finishStartup(null)
+  await restart
+  assert.equal(audio.getState().isPlaying, false, 'startup completing must not undo a pause')
+  assert.equal(audio.getState().advancing, false)
 })

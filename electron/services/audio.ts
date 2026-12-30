@@ -240,6 +240,7 @@ export class AudioService extends EventEmitter {
 
     const proc = spawn('ffplay', args)
     this.player = proc
+    this.state.isPlaying = true
     const hasClock = this.followClock(proc, seq, startAt ?? 0, delayMs / 1000)
 
     proc.on('close', (code) => {
@@ -262,6 +263,7 @@ export class AudioService extends EventEmitter {
       console.error('Audio player error:', err)
       if (this.player !== proc) return
       this.player = null
+      this.stopPositionTracking()
       this.state.isPlaying = false
       this.setAmpSD(false)
       this.emit('stateChange', this.getState())
@@ -273,10 +275,10 @@ export class AudioService extends EventEmitter {
       const t0 = Date.now()
       const detected = await this.waitForPCMRunning(triggerBaseline, 2000)
       console.log(`[audio] PCM DMA started: detected=${detected} in ${Date.now() - t0} ms`)
-      if (seq !== this.playSeq) return
+      if (seq !== this.playSeq || this.player !== proc) return
     }
 
-    this.setAmpSD(true)
+    if (this.state.isPlaying) this.setAmpSD(true)
 
     // By this point the PCM is open, so ffplay's PipeWire stream is
     // guaranteed to be registered — resolve its id and set its volume. This
@@ -289,11 +291,12 @@ export class AudioService extends EventEmitter {
     // the previous song's stream was silenced), i.e. no sound. So retry until
     // it shows up, matching by this process's pid so a dying old stream can't
     // be mistaken for it.
-    this.currentStreamId = await this.waitForStreamId(proc, seq)
-    if (seq !== this.playSeq) return
+    const streamId = await this.waitForStreamId(proc, seq)
+    if (seq !== this.playSeq || this.player !== proc) return
+    this.currentStreamId = streamId
+    if (!this.state.isPlaying) return
     this.setAlsaVolume(this.outputVolume())
 
-    this.state.isPlaying = true
     this.emit('stateChange', this.getState())
 
     this.startPositionTracking(hasClock)
@@ -319,11 +322,14 @@ export class AudioService extends EventEmitter {
   }
 
   async pause(): Promise<void> {
-    if (this.player && this.state.isPlaying) {
+    const proc = this.player
+    const seq = this.playSeq
+    if (proc && this.state.isPlaying) {
       this.setAlsaVolume(0)
       this.setAmpSD(false)                  // amp off while I2S still running
       await new Promise<void>(resolve => setTimeout(resolve, 50))
-      this.player.kill('SIGSTOP')
+      if (seq !== this.playSeq || this.player !== proc) return
+      proc.kill('SIGSTOP')
       this.ignoreClockUntil = Infinity
       this.state.isPlaying = false
       this.stopPositionTracking()
@@ -332,13 +338,18 @@ export class AudioService extends EventEmitter {
   }
 
   async resume(): Promise<void> {
-    if (this.player && !this.state.isPlaying) {
+    const proc = this.player
+    const seq = this.playSeq
+    if (proc && !this.state.isPlaying) {
       this.setAlsaVolume(0)
-      this.player.kill('SIGCONT')           // I2S resumes
+      proc.kill('SIGCONT')                   // I2S resumes
       this.ignoreClockUntil = performance.now() + RESUME_SETTLE_MS
       await new Promise<void>(resolve => setTimeout(resolve, 50))
+      if (seq !== this.playSeq || this.player !== proc) return
       this.setAmpSD(true)                   // amp on once BCLK is stable again
-      setTimeout(() => this.setAlsaVolume(this.outputVolume()), 50)
+      setTimeout(() => {
+        if (seq === this.playSeq && this.player === proc && this.state.isPlaying) this.setAlsaVolume(this.outputVolume())
+      }, 50)
       this.state.isPlaying = true
       this.startPositionTracking()
       this.emit('stateChange', this.getState())

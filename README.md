@@ -147,10 +147,10 @@ A song with synced lyrics has a microphone button on the player, which opens the
 The clock looks its songs up on [LRCLIB](https://lrclib.net) in the background (this sends their titles
 and artists there) and keeps the result, so it works offline afterwards. Audiobooks are skipped.
 
-Only lyrics of the same song at the same length (within 3 seconds) are used by themselves. For the rest, the
-microphone next to a song in the portal's Library lets you choose another version, paste the words,
-time them by tapping along, or shift them earlier or later. Copying a song to another clock brings
-along the lyrics you edited.
+Timed lyrics are picked automatically only when the title and length (within 3 seconds) match,
+and the artist matches when known. The microphone next to a song in the portal's Library lets you
+choose another version, paste the words, time them by tapping along, or shift them earlier or later.
+Copying a song to another clock brings along the lyrics you edited.
 
 See `electron/services/lyrics.ts`; the position in the song comes from ffplay's own clock
 (`followClock` in `audio.ts`). Tests: `npm run build && ELECTRON_RUN_AS_NODE=1 npx electron --test scripts/lyrics.test.js`.

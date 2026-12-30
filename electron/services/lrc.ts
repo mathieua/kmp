@@ -88,7 +88,8 @@ const MAX_DIFFERENCE_S = 3
 /** The lyrics to use without asking anyone: the same song at the same length, or its words alone. */
 export function pickMatch(candidates: LyricsCandidate[], search: Search, duration: number): LyricsCandidate | null {
   const wanted = baseTitle(search.title)
-  const same = candidates.filter(c => baseTitle(c.title) === wanted)
+  const artist = search.artist && simplify(search.artist)
+  const same = candidates.filter(c => baseTitle(c.title) === wanted && (!artist || simplify(c.artist) === artist))
   const off = (c: LyricsCandidate) => Math.abs(c.duration - duration)
   const synced = same.filter(c => c.synced && off(c) <= MAX_DIFFERENCE_S).sort((a, b) => off(a) - off(b))[0]
   if (synced) return synced
